@@ -64,7 +64,7 @@ public sealed partial class UiRenderer
         var moved = window.Position;
         using (node.Enter())
         {
-            LogRect(gui, el, node);
+            ReportBounds(gui, el, node);
             gui.SetZIndex((int)StyleFloat(gui, el, "z-index", defaultWindowLayer) + windowOrder.IndexOf(window));
             DrawBackground(gui, el);
             RenderTitleBar(gui, el, window);
@@ -115,6 +115,11 @@ public sealed partial class UiRenderer
     /// <summary>Whether it shows: a bound <c>open</c>, else its last state, else the literal, else open.</summary>
     bool WindowOpen(UiElement el, string key)
     {
+        if (WindowOpenOverride?.Invoke(el) == true)
+        {
+            return true;
+        }
+
         var (bound, value) = BoundValue(el, "open");
         if (bound)
         {

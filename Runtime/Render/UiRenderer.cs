@@ -17,6 +17,7 @@ public sealed partial class UiRenderer
     readonly Dictionary<string, object> state = new(StringComparer.Ordinal);
     readonly Dictionary<string, UiElement> expandedTemplates = new(StringComparer.Ordinal);
     readonly Stack<(string Alias, object? Item)> repeatScope = new();
+    (UiElement Host, UiElement Expanded)? instanceHost;
     readonly Dictionary<(string? Key, string? Source), string> preparedText = [];
     Func<string?, string?, string>? textResolver;
 
@@ -37,6 +38,23 @@ public sealed partial class UiRenderer
 
     /// <summary>Resolves a font reference (path, <c>asset://</c> or family name) to a base font, or <c>null</c>.</summary>
     public Func<string, Font?>? FontResolver { get; set; }
+
+    /// <summary>
+    /// Receives each element, the screen rect it was laid out in and the rect its clipping ancestors leave visible
+    /// (null when nothing clips it), during the render pass. An element drawn several times (a
+    /// <c>Repeat</c> body, a list row, a template used twice) is reported once per drawing; an <c>Instance</c> is
+    /// reported with the rect of the template root it expands to. Null by default.
+    /// </summary>
+    public Action<UiElement, Rect, Rect?>? ElementBoundsSink { get; set; }
+
+    /// <summary>
+    /// Chooses the shown page of a <c>Tabs</c> element instead of its own state, or null to keep it: a tool shows
+    /// content the running document would hide. Null by default.
+    /// </summary>
+    public Func<UiElement, int?>? ActiveTabOverride { get; set; }
+
+    /// <summary>Opens a <c>Window</c> that is closed, whatever its <c>open</c> says, or null to keep it. Null by default.</summary>
+    public Func<UiElement, bool>? WindowOpenOverride { get; set; }
 
     /// <summary>Resolves a binding path to a value. Set directly, or via <see cref="Bind"/>.</summary>
     public Func<string, object?>? DataResolver { get; set; }
@@ -184,6 +202,7 @@ public sealed partial class UiRenderer
     {
         ArgumentNullException.ThrowIfNull(gui);
         autoKey = 0;
+        clip = null;
         cancelClaims = 0;
         navigationControls.Clear();
         collectionFocusOwners.Clear();
@@ -215,7 +234,7 @@ public sealed partial class UiRenderer
         if (el.Tag == tooltipTag || (buttons.TryGetValue(el, out var button) && !button.IsVisible)) { return; }
         if (el.Instance is { } instance)
         {
-            RenderInstance(gui, instance);
+            RenderInstance(gui, el, instance);
             return;
         }
 
@@ -275,7 +294,7 @@ public sealed partial class UiRenderer
         UiStyleApplier.Apply(node, el.InlineStyle);
         using (node.Enter())
         {
-            LogRect(gui, el, node);
+            ReportBounds(gui, el, node);
             DrawBackground(gui, el);
             RegisterNavigation(gui, el, defaultFocusable: false);
             foreach (var child in el.Children)
@@ -289,9 +308,24 @@ public sealed partial class UiRenderer
     // "UI zoomed then vanished" report can be traced to the actual coordinates.
     static bool LayoutDiag => Environment.GetEnvironmentVariable("TURIAN_UI_LAYOUT") == "1";
 
-    static void LogRect(Gui gui, UiElement el, LayoutNode node)
+    /// <summary>
+    /// Tells <see cref="ElementBoundsSink"/> where an element was laid out and, when enabled, logs the rect. Only the
+    /// render pass has final rects.
+    /// </summary>
+    void ReportBounds(Gui gui, UiElement el, LayoutNode node)
     {
-        if (!LayoutDiag || gui.Pass != Pass.Pass2Render)
+        if (gui.Pass != Pass.Pass2Render)
+        {
+            return;
+        }
+
+        ElementBoundsSink?.Invoke(el, node.Rect, clip);
+        if (instanceHost is var (host, expanded) && ReferenceEquals(el, expanded))
+        {
+            ElementBoundsSink?.Invoke(host, node.Rect, clip);
+        }
+
+        if (!LayoutDiag)
         {
             return;
         }
@@ -310,15 +344,42 @@ public sealed partial class UiRenderer
         UiStyleApplier.Apply(node, el.InlineStyle);
         using (node.Enter())
         {
-            LogRect(gui, el, node);
+            ReportBounds(gui, el, node);
             gui.ScrollY();
             gui.ClipContent();
             DrawBackground(gui, el);
+            var outer = EnterClip(gui, node);
             foreach (var child in el.Children)
             {
                 RenderElement(gui, child);
             }
+
+            clip = outer;
         }
+    }
+
+    /// <summary>The rect the clipping containers around the element being rendered leave visible, or null.</summary>
+    Rect? clip;
+
+    /// <summary>Limits what a clipping container's children show to its rect; pass the result to restore it.</summary>
+    Rect? EnterClip(Gui gui, LayoutNode node)
+    {
+        var outer = clip;
+        if (gui.Pass == Pass.Pass2Render)
+        {
+            clip = outer is { } around ? Intersection(around, node.Rect) : node.Rect;
+        }
+
+        return outer;
+    }
+
+    static Rect Intersection(Rect a, Rect b)
+    {
+        var x = Math.Max(a.X, b.X);
+        var y = Math.Max(a.Y, b.Y);
+        var right = Math.Min(a.X + a.W, b.X + b.W);
+        var bottom = Math.Min(a.Y + a.H, b.Y + b.H);
+        return new Rect(x, y, Math.Max(0, right - x), Math.Max(0, bottom - y));
     }
 
     /// <summary>
@@ -337,7 +398,7 @@ public sealed partial class UiRenderer
             return;
         }
 
-        active = Math.Clamp(active, 0, tabs.Count - 1);
+        active = Math.Clamp(ActiveTabOverride?.Invoke(el) ?? active, 0, tabs.Count - 1);
         int next;
 
         var node = gui.StyledNode(el.Tag, el.Classes, el.Name);
@@ -346,7 +407,7 @@ public sealed partial class UiRenderer
 
         using (node.Enter())
         {
-            LogRect(gui, el, node);
+            ReportBounds(gui, el, node);
             DrawBackground(gui, el);
             gui.RegisterFocusable(canReceiveFocus: false, isInteractable: false);
 
@@ -405,6 +466,7 @@ public sealed partial class UiRenderer
 
         using (node.Enter())
         {
+            ReportBounds(gui, tab, node);
             var clicked = Activate(gui, tab);
             DrawLabel(gui, tab, ResolveTextAttribute(tab, "header") ?? $"Tab {index + 1}");
             return clicked;

@@ -84,7 +84,7 @@ public sealed class UiManager : IUiPresenter
             .OrderBy(c => c.SortOrder)
             .ToArray();
 
-        Diagnose($"panels: {found.Count} found, {panels.Length} eligible");
+        Log.Logger.LogDebug("UI panels: {p} found, {lenght} eligible", found.Count, panels.Length);
         if (panels.Length == 0)
         {
             return null;
@@ -92,7 +92,6 @@ public sealed class UiManager : IUiPresenter
 
         var builders = panels.Select(panel => ResolveBuild(panel, deltaTime)).OfType<Action<Gui>>().ToList();
 
-        Diagnose($"builders: {builders.Count}");
         if (builders.Count == 0)
         {
             return null;
@@ -120,7 +119,7 @@ public sealed class UiManager : IUiPresenter
             },
             scale.PixelWidth, scale.PixelHeight, deltaTime, scale.CanvasScale);
 
-        Diagnose($"rendered -> texture {texture.Width}x{texture.Height}");
+        Log.Logger.LogDebug("UI rendered -> texture {Width}x{Height}", texture.Width, texture.Height);
         return texture;
     }
 
@@ -242,25 +241,6 @@ public sealed class UiManager : IUiPresenter
         panel.AssetLoader is { } loader
             ? panel.NavigationActions.LoadContentAsync(loader).GetAwaiter().GetResult() : null;
 
-    // Logs each distinct state line once per manager lifetime, so a per-frame call site is silent
-    // in steady state. Set TURIAN_UI_DIAG=0 to silence entirely.
-    readonly HashSet<string> seenDiag = [];
-
-    void Diagnose(string message)
-    {
-        if (!seenDiag.Add(message))
-        {
-            return;
-        }
-
-        if (Environment.GetEnvironmentVariable("TURIAN_UI_DIAG") == "0")
-        {
-            return;
-        }
-
-        Log.Logger.LogInformation("UiManager: {Message}", message);
-    }
-
     // Logs whenever the value for a key changes — used for per-frame quantities (viewport size,
     // scale) so the log shows the timeline of a resize/zoom without spamming every frame.
     readonly Dictionary<string, string> lastByKey = [];
@@ -289,7 +269,7 @@ public sealed class UiManager : IUiPresenter
     {
         if (panel.Assets is not { } db)
         {
-            Diagnose("no AssetDatabase; document panels cannot resolve");
+            Log.Logger.LogDebug("No UI AssetDatabase: document panels cannot resolve");
             return null;
         }
 
@@ -305,7 +285,7 @@ public sealed class UiManager : IUiPresenter
             return cached;
         }
 
-        return renderers[panel.Id] = CreateDocumentRenderer(panel, db, document, docAsset, key);
+        return renderers[panel.Id] = CreateDocumentRenderer(panel, db, document, docAsset, key, cached);
     }
 
     (UiDocumentAsset Asset, UiDocument Document)? LoadDocument(UiDocumentComponent panel, AssetDatabase db)
@@ -313,14 +293,15 @@ public sealed class UiManager : IUiPresenter
         var docAsset = panel.Document.Resolve(db);
         if (docAsset is null)
         {
-            Diagnose($"document asset {panel.Document.AssetId} did not resolve (not imported, or wrong asset type)");
+            Log.Logger.LogDebug("document asset {assetId} did not resolve (not imported, or wrong asset type)", panel.Document.AssetId);
             return null;
         }
 
         var document = docAsset.GetContent(db);
         if (document is null)
         {
-            Diagnose($"document asset {panel.Document.AssetId} ({docAsset.RelativePath}) has no readable content");
+            Log.Logger.LogDebug("document asset {AssetId} ({RelativePath}) has no readable content",
+                panel.Document.AssetId, docAsset.RelativePath);
             return null;
         }
 
@@ -328,7 +309,7 @@ public sealed class UiManager : IUiPresenter
     }
 
     CachedRenderer CreateDocumentRenderer(UiDocumentComponent panel, AssetDatabase db,
-        UiDocument document, UiDocumentAsset docAsset, string key)
+        UiDocument document, UiDocumentAsset docAsset, string key, CachedRenderer? previous)
     {
         var renderer = new UiRenderer(document)
         {
@@ -338,7 +319,7 @@ public sealed class UiManager : IUiPresenter
         };
         AddStyleSheets(renderer, db, panel, document, docAsset.RelativePath);
 
-        var controller = CreateController(document.ControllerType);
+        var controller = ReuseController(previous, panel, document) ?? CreateController(document.ControllerType);
         if (controller is not null)
         {
             renderer.Bind(controller: controller);
@@ -353,10 +334,30 @@ public sealed class UiManager : IUiPresenter
     internal static string ResolveText(string? key, string? source) =>
         source ?? (key is { Length: > 0 } ? key : string.Empty);
 
-    // Changes whenever the panel's or the document's stylesheets, or its controller, change.
+    // Changes whenever the panel's or the document's stylesheets, or its controller, change, or an asset was reloaded.
     static string SheetKeyFor(UiDocumentComponent panel, UiDocument document) =>
         string.Join(',', panel.StyleSheets.Where(static r => !r.IsEmpty).Select(static r => r.AssetId)) + '|'
-        + string.Join(',', document.StyleSheets) + '|' + (document.ControllerType ?? string.Empty);
+        + string.Join(',', document.StyleSheets) + '|' + (document.ControllerType ?? string.Empty)
+        + '|' + UiHotReload.Revision;
+
+    /// <summary>
+    /// The controller a rebuilt panel keeps, so its state survives a reload; it is unbound from the old renderer
+    /// and bound to the new one. <c>null</c> when the panel, its document or the controller type changed.
+    /// </summary>
+    static UiController? ReuseController(CachedRenderer? previous, UiDocumentComponent panel, UiDocument document)
+    {
+        if (previous is not { Controller: { } controller }
+            || !ReferenceEquals(previous.Panel, panel)
+            || previous.DocumentId != panel.Document.AssetId
+            || string.IsNullOrWhiteSpace(document.ControllerType)
+            || controller.GetType() != ResolveType(document.ControllerType))
+        {
+            return null;
+        }
+
+        controller.Detach();
+        return controller;
+    }
 
     static void AddStyleSheets(
         UiRenderer renderer, AssetDatabase db, UiDocumentComponent panel, UiDocument document, string documentPath)

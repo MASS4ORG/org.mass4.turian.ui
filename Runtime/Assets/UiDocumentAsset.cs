@@ -19,11 +19,41 @@ public sealed class UiDocumentAsset : Asset
     public UiDocument? GetContent(AssetDatabase database)
     {
         ArgumentNullException.ThrowIfNull(database);
+        UiHotReload.Watch(database);
         if (Cache.TryGetValue(Id, out var cached))
         {
             return cached;
         }
 
+        var document = Read(database);
+        if (document is not null)
+        {
+            Cache[Id] = document;
+        }
+
+        return document;
+    }
+
+    /// <summary>
+    /// Reads the artifact again and replaces the cached document with it. A document that does not parse leaves the
+    /// cached one in place.
+    /// </summary>
+    /// <param name="database">The asset database the asset is registered in.</param>
+    /// <returns><c>true</c> when the cache now holds the fresh document.</returns>
+    internal bool Reload(AssetDatabase database)
+    {
+        var document = Read(database);
+        if (document is null)
+        {
+            return false;
+        }
+
+        Cache[Id] = document;
+        return true;
+    }
+
+    UiDocument? Read(AssetDatabase database)
+    {
         if (!database.TryGetAssetProvider(Id, out var provider) || provider is null)
         {
             return null;
@@ -33,9 +63,7 @@ public sealed class UiDocumentAsset : Asset
         {
             using var stream = provider.GetAssetStream();
             using var reader = new StreamReader(stream);
-            var document = ParseText(reader.ReadToEnd(), RelativePath);
-            Cache[Id] = document;
-            return document;
+            return ParseText(reader.ReadToEnd(), RelativePath);
         }
         catch (Exception ex) when (ex is IOException or UiParseException or JsonException)
         {

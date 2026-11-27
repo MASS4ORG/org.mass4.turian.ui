@@ -1,0 +1,211 @@
+using System.Globalization;
+using System.Linq;
+
+namespace Turian.Editor.UI;
+
+/// <summary>
+/// The element hierarchy as Gaya tree rows plus the two-way selection sync between the session and the tree: the
+/// session wins when something else (canvas, undo) changed it, the tree wins when the user clicked a row.
+/// </summary>
+public sealed class UiHierarchyModel
+{
+    static readonly HashSet<string> Structural = new(StringComparer.Ordinal)
+    {
+        "Style", "Template", "Bindings", "Binding",
+    };
+
+    const string NotRendered = " (not rendered)";
+
+    readonly List<TreeItem> rows = [];
+    UiSourceTree? builtFor;
+    int builtRender = -1;
+    List<UiNodeId>? synced;
+
+    /// <summary>Expansion and selection of the tree control; every row starts open.</summary>
+    public TreeViewState State { get; } = new() { MultiSelect = true, DefaultExpandedDepth = int.MaxValue };
+
+    /// <summary>The flattened rows, parents before their children.</summary>
+    public IReadOnlyList<TreeItem> Rows => rows;
+
+    /// <summary>The row id of an element.</summary>
+    /// <param name="id">The element.</param>
+    public static string RowId(UiNodeId id) => id.Value.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>Parses a row id back into an element id.</summary>
+    /// <param name="row">The row id.</param>
+    /// <param name="id">The element, when parsed.</param>
+    public static bool TryParse(string row, out UiNodeId id)
+    {
+        var parsed = int.TryParse(row, NumberStyles.None, CultureInfo.InvariantCulture, out var value);
+        id = new UiNodeId(value);
+        return parsed;
+    }
+
+    /// <summary>The text of a row: the tag, then <c>#name</c> and <c>.class</c> when present.</summary>
+    /// <param name="element">The element.</param>
+    public static string Label(UiSourceElement element)
+    {
+        var label = element.LocalName;
+        if (element.Attribute("name")?.Value is { Length: > 0 } name)
+        {
+            label += " #" + name;
+        }
+
+        var classes = element.Attribute("class")?.Value.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (classes is { Length: > 0 })
+        {
+            label += " ." + string.Join('.', classes);
+        }
+
+        return label;
+    }
+
+    /// <summary>
+    /// Flattens a tree into rows; elements that only configure the document are dimmed, and so are the ones the preview
+    /// does not draw, which also say so.
+    /// </summary>
+    /// <param name="tree">The source tree.</param>
+    /// <param name="dim">Label color of configuration and unrendered elements.</param>
+    /// <param name="preview">The preview that tells which elements it drew, or null to mark none.</param>
+    public static List<TreeItem> Flatten(UiSourceTree tree, Guinevere.Color? dim = null,
+        UiPreviewSession? preview = null)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        var list = new List<TreeItem>(tree.Elements.Count);
+        foreach (var element in tree.Elements)
+        {
+            var unrendered = IsUnrendered(element, preview);
+            list.Add(new TreeItem(RowId(element.Id), Label(element) + (unrendered ? NotRendered : string.Empty),
+                UiSourcePositions.Depth(element) - 1, element.Elements.Any(), Tag: element.Id,
+                Tint: unrendered || Structural.Contains(element.LocalName) ? dim : null));
+        }
+
+        return list;
+    }
+
+    /// <summary>
+    /// Whether the preview drew nothing visible for an element that is part of the layout: an unselected tab, a closed
+    /// window, an empty repeat or one clipped away. False while there is no usable render to compare with.
+    /// </summary>
+    /// <param name="element">The element.</param>
+    /// <param name="preview">The preview, or null.</param>
+    public static bool IsUnrendered(UiSourceElement element, UiPreviewSession? preview)
+    {
+        if (preview is not { IsStale: false } || preview.Bounds.Count == 0)
+        {
+            return false;
+        }
+
+        for (UiSourceNode? node = element; node is UiSourceElement current; node = node.Parent)
+        {
+            if (Structural.Contains(current.LocalName))
+            {
+                return false;
+            }
+        }
+
+        return preview.RectsOf(element.Id).Count == 0;
+    }
+
+    /// <summary>The paths of the rows with children that the user collapsed.</summary>
+    /// <param name="tree">The source tree the rows were built from.</param>
+    public List<string> CollapsedPaths(UiSourceTree tree)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        return [.. tree.Elements.Where(element => element.Elements.Any() && State.IsCollapsed(RowId(element.Id)))
+            .Select(UiNodePath.Of)];
+    }
+
+    /// <summary>Collapses the rows that paths name; paths that no longer match an element are ignored.</summary>
+    /// <param name="tree">The source tree.</param>
+    /// <param name="paths">Paths from <see cref="CollapsedPaths"/>.</param>
+    public void Restore(UiSourceTree tree, IEnumerable<string> paths)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        foreach (var path in paths)
+        {
+            if (UiNodePath.Find(tree, path) is { } element && element.Elements.Any())
+            {
+                State.SetExpanded(RowId(element.Id), false);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Rebuilds the rows when the session has a different tree or the preview rendered again, and pushes a selection
+    /// the session changed since the last sync into the tree, opening the selected rows' ancestors.
+    /// </summary>
+    /// <param name="session">The document.</param>
+    /// <param name="dim">Label color of configuration and unrendered elements.</param>
+    /// <param name="preview">The preview whose drawn elements the rows mark, or null.</param>
+    public void Refresh(UiBuilderSession session, Guinevere.Color? dim = null, UiPreviewSession? preview = null)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        var render = preview?.RenderCount ?? -1;
+        if (!ReferenceEquals(builtFor, session.Tree) || builtRender != render)
+        {
+            var treeChanged = !ReferenceEquals(builtFor, session.Tree);
+            builtFor = session.Tree;
+            builtRender = render;
+            rows.Clear();
+            rows.AddRange(Flatten(session.Tree, dim, preview));
+            if (treeChanged)
+            {
+                synced = null;
+            }
+        }
+
+        if (synced is null || !session.Selection.SequenceEqual(synced))
+        {
+            synced = [.. session.Selection];
+            var active = session.PrimarySelection is { } primary ? RowId(primary) : null;
+            State.SetSelection(session.Selection.Select(RowId), active);
+            Reveal(session.Tree, session.PrimarySelection);
+        }
+    }
+
+    /// <summary>
+    /// Reads the tree's selection after the user acted on it.
+    /// </summary>
+    /// <returns>The selected elements with the active one last, or null when the session already has them.</returns>
+    public IReadOnlyList<UiNodeId>? PullSelection()
+    {
+        var ids = new List<UiNodeId>();
+        foreach (var row in State.SelectedIds)
+        {
+            if (TryParse(row, out var id))
+            {
+                ids.Add(id);
+            }
+        }
+
+        if (State.SelectedId is { } active && TryParse(active, out var primary) && ids.Remove(primary))
+        {
+            ids.Add(primary);
+        }
+
+        if (ids.SequenceEqual(synced ?? []))
+        {
+            return null;
+        }
+
+        synced = ids;
+        return ids;
+    }
+
+    void Reveal(UiSourceTree tree, UiNodeId? id)
+    {
+        if (id is not { } selected || tree.Find(selected) is not { } element)
+        {
+            return;
+        }
+
+        var parent = element.Parent as UiSourceElement;
+        for (; parent is not null; parent = parent.Parent as UiSourceElement)
+        {
+            State.SetExpanded(RowId(parent.Id), true);
+        }
+
+        State.Reveal();
+    }
+}

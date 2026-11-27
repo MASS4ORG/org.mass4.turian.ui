@@ -17,11 +17,41 @@ public sealed class UiStyleSheetAsset : Asset
     public StyleSheet? GetContent(AssetDatabase database)
     {
         ArgumentNullException.ThrowIfNull(database);
+        UiHotReload.Watch(database);
         if (Cache.TryGetValue(Id, out var cached))
         {
             return cached;
         }
 
+        var sheet = Read(database);
+        if (sheet is not null)
+        {
+            Cache[Id] = sheet;
+        }
+
+        return sheet;
+    }
+
+    /// <summary>
+    /// Reads the artifact again and replaces the cached stylesheet with it. A sheet that does not parse leaves the
+    /// cached one in place.
+    /// </summary>
+    /// <param name="database">The asset database the asset is registered in.</param>
+    /// <returns><c>true</c> when the cache now holds the fresh stylesheet.</returns>
+    internal bool Reload(AssetDatabase database)
+    {
+        var sheet = Read(database);
+        if (sheet is null)
+        {
+            return false;
+        }
+
+        Cache[Id] = sheet;
+        return true;
+    }
+
+    StyleSheet? Read(AssetDatabase database)
+    {
         if (!database.TryGetAssetProvider(Id, out var provider) || provider is null)
         {
             return null;
@@ -31,9 +61,7 @@ public sealed class UiStyleSheetAsset : Asset
         {
             using var stream = provider.GetAssetStream();
             using var reader = new StreamReader(stream);
-            var sheet = StyleSheet.Parse(reader.ReadToEnd());
-            Cache[Id] = sheet;
-            return sheet;
+            return StyleSheet.Parse(reader.ReadToEnd());
         }
         catch (Exception ex) when (ex is IOException or FormatException)
         {

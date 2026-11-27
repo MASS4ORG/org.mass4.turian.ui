@@ -49,6 +49,17 @@ public sealed class UiElement
     /// <summary>1-based source column, for diagnostics. 0 when unknown.</summary>
     public int Column { get; init; }
 
+    /// <summary>
+    /// For an element created by expanding an <c>&lt;Instance&gt;</c>, the template element it was copied from, whose
+    /// <see cref="Line"/> and <see cref="Column"/> locate it in the source. Null for elements parsed from the document.
+    /// </summary>
+    [JsonIgnore]
+    public UiElement? Origin { get; internal set; }
+
+    /// <summary>The element holding this one's source position: <see cref="Origin"/> when set, else itself.</summary>
+    [JsonIgnore]
+    public UiElement SourceElement => Origin ?? this;
+
     /// <summary>Depth-first enumeration of this element and its descendants.</summary>
     public IEnumerable<UiElement> DescendantsAndSelf()
     {

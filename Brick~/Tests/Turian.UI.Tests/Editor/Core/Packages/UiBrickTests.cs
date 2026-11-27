@@ -114,6 +114,46 @@ public sealed class UiBrickTests : IDisposable
         Assert.Contains("SkiaSharp.NativeAssets.Win32", packages);
     }
 
+    /// <summary>
+    /// A packed export of a game using the brick references the runtime assembly and none of the editor-only ones, and
+    /// no reference reaches into the folder that holds them.
+    /// </summary>
+    [Fact]
+    public void PackedExportExcludesTheEditorAssemblies()
+    {
+        Install(brickId);
+        var settings = new BuildAppSettings { Title = "Game", ProjectAbsoluteDir = project };
+        // The generator copies the desktop launcher beside its project; this suite ships none, so it gets an empty one.
+        var launcher = Path.Combine(AppContext.BaseDirectory, "Platform", "Desktop");
+        var created = !Directory.Exists(launcher);
+        Directory.CreateDirectory(launcher);
+
+        Microsoft.Build.Construction.ProjectRootElement export;
+        try
+        {
+            export = CsProjectGenerator.GenerateExecutable(settings, NullLogger.Instance, ExecutableGenerationMode.Export);
+        }
+        finally
+        {
+            if (created)
+            {
+                Directory.Delete(launcher);
+            }
+        }
+
+        var references = export.Items.Where(static i => i.ItemType == "Reference").ToList();
+        var names = references.Select(static i => i.Include).ToList();
+        Assert.Contains("Turian.Engine.UI", names);
+        Assert.DoesNotContain("Turian.Editor.UI", names);
+        Assert.DoesNotContain("Turian.Cli.UI", names);
+        var hints = references.SelectMany(static i => i.Metadata.Where(static m => m.Name == "HintPath"))
+            .Select(static m => m.Value.Replace('\\', '/')).ToList();
+        Assert.Contains(hints, static path => path.EndsWith("Brick~/Precast/lib/Turian.Engine.UI.dll", StringComparison.Ordinal));
+        Assert.DoesNotContain(hints, static path => path.Contains("Precast/editor", StringComparison.Ordinal));
+        Assert.DoesNotContain(export.Items, static i => i.Include.Contains("Turian.Editor.UI", StringComparison.Ordinal)
+                                                        || i.Include.Contains("Turian.Cli.UI", StringComparison.Ordinal));
+    }
+
     /// <summary>A game lists the prebuilt assemblies in its type manifest so it registers their types at start.</summary>
     [Fact]
     public void TypeManifestListsPrecastAssemblies()

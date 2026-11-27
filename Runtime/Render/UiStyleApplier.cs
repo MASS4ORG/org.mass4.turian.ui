@@ -11,17 +11,17 @@ public static class UiStyleApplier
     {
         ["flex-direction"] = static (node, value) =>
             node.Direction(value is "row" or "row-reverse" ? Axis.Horizontal : Axis.Vertical),
-        ["gap"] = static (node, value) => ApplyFloat(value, node.Gap),
+        ["gap"] = static (node, value) => ApplyFloat(value, static (target, number) => target.Gap(number), node),
         ["flex-grow"] = ApplyGrow,
         ["align-self"] = static (node, value) => node.AlignSelf(AlignFraction(value)),
-        ["align-items"] = static (node, value) => node.ContentAlignX(AlignFraction(value)),
-        ["justify-content"] = static (node, value) => node.ContentAlignY(AlignFraction(value)),
-        ["width"] = static (node, value) => ApplyLength(value, node.Width, node.WidthPercent),
-        ["height"] = static (node, value) => ApplyLength(value, node.Height, node.HeightPercent),
-        ["min-width"] = static (node, value) => ApplyConstraint(value, node.MinWidth),
-        ["max-width"] = static (node, value) => ApplyConstraint(value, node.MaxWidth),
-        ["min-height"] = static (node, value) => ApplyConstraint(value, node.MinHeight),
-        ["max-height"] = static (node, value) => ApplyConstraint(value, node.MaxHeight),
+        ["align-items"] = static (node, value) => node.AlignContentX(AlignFraction(value)),
+        ["justify-content"] = static (node, value) => node.AlignContentY(AlignFraction(value)),
+        ["width"] = static (node, value) => ApplyLength(value, node, static (n, v) => n.Width(v), static (n, v) => n.Width(Size.Percentage(v))),
+        ["height"] = static (node, value) => ApplyLength(value, node, static (n, v) => n.Height(v), static (n, v) => n.Height(Size.Percentage(v))),
+        ["min-width"] = static (node, value) => ApplyConstraint(value, node, static (n, v) => n.MinWidth(v)),
+        ["max-width"] = static (node, value) => ApplyConstraint(value, node, static (n, v) => n.MaxWidth(v)),
+        ["min-height"] = static (node, value) => ApplyConstraint(value, node, static (n, v) => n.MinHeight(v)),
+        ["max-height"] = static (node, value) => ApplyConstraint(value, node, static (n, v) => n.MaxHeight(v)),
         ["padding"] = static (node, value) => ApplyBox(value, node.Padding, node.Padding, node.Padding),
         ["margin"] = static (node, value) => ApplyBox(value, node.Margin, node.Margin, node.Margin),
     };
@@ -53,19 +53,19 @@ public static class UiStyleApplier
         }
     }
 
-    static void ApplyFloat(string value, Func<float, LayoutNode> apply)
+    static void ApplyFloat(string value, Func<LayoutNode, float, LayoutNode> apply, LayoutNode node)
     {
         if (UiValue.TryFloat(value, out var number))
         {
-            apply(number);
+            apply(node, number);
         }
     }
 
-    static void ApplyConstraint(string value, Func<float, LayoutNode> apply)
+    static void ApplyConstraint(string value, LayoutNode node, Func<LayoutNode, float, LayoutNode> apply)
     {
         if (UiValue.TryLength(value, out var number, out _))
         {
-            apply(number);
+            apply(node, number);
         }
     }
 
@@ -77,7 +77,8 @@ public static class UiStyleApplier
         }
     }
 
-    static void ApplyLength(string value, Func<float, LayoutNode> px, Func<float, LayoutNode> percent)
+    static void ApplyLength(string value, LayoutNode node, Func<LayoutNode, float, LayoutNode> px,
+        Func<LayoutNode, float, LayoutNode> percent)
     {
         if (!UiValue.TryLength(value, out var v, out var isPercent))
         {
@@ -86,19 +87,19 @@ public static class UiStyleApplier
 
         if (isPercent)
         {
-            percent(v);
+            percent(node, v);
         }
         else
         {
-            px(v);
+            px(node, v);
         }
     }
 
     static void ApplyBox(
         string value,
-        Func<float, LayoutNode> all,
-        Func<float, float, LayoutNode> hv,
-        Func<float, float, float, float, LayoutNode> tblr)
+        Func<Size, LayoutNode> all,
+        Func<Size, Size, LayoutNode> hv,
+        Func<Size, Size, Size, Size, LayoutNode> tblr)
     {
         var parts = value.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var n = new float[parts.Length];

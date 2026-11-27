@@ -8,7 +8,8 @@ public sealed partial class UiRenderer
         UiValue.TryFloat(Style(gui, el, "font-size"), out var size);
         var hasColor = UiValue.TryColor(Style(gui, el, "color"), out var color);
         var effects = UiTextEffects.Resolve(name => Style(gui, el, name));
-        gui.DrawText(text, size, hasColor ? color : null, font: ResolveFont(gui, el, size), effects: effects);
+        ReportBounds(gui, el,
+            gui.DrawText(text, size, hasColor ? color : null, font: ResolveFont(gui, el, size), effects: effects));
     }
 
     /// <summary>The font a text leaf should draw with: the <c>font</c> attribute or the
@@ -48,7 +49,7 @@ public sealed partial class UiRenderer
 
         using (node.Enter())
         {
-            LogRect(gui, el, node);
+            ReportBounds(gui, el, node);
             DrawBackground(gui, el);
 
             var clicked = Activate(gui, el);
@@ -83,11 +84,13 @@ public sealed partial class UiRenderer
 
         if (image is not null)
         {
-            gui.Image(image, w > 0 ? w : -1, h > 0 ? h : -1);
+            ReportBounds(gui, el, gui.Image(image, w > 0 ? w : -1, h > 0 ? h : -1));
             return;
         }
 
-        using (gui.Node(w > 0 ? w : 32, h > 0 ? h : 32).Enter()) { }
+        var placeholder = gui.Node(w > 0 ? w : 32, h > 0 ? h : 32);
+        using (placeholder.Enter()) { }
+        ReportBounds(gui, el, placeholder);
     }
 
     void RenderImageButton(Gui gui, UiElement el)
@@ -110,7 +113,7 @@ public sealed partial class UiRenderer
 
         using (node.Enter())
         {
-            LogRect(gui, el, node);
+            ReportBounds(gui, el, node);
 
             var clicked = Activate(gui, el);
 
@@ -173,7 +176,7 @@ public sealed partial class UiRenderer
         string next;
         using (node.Enter())
         {
-            LogRect(gui, el, node);
+            ReportBounds(gui, el, node);
             DrawBackground(gui, el);
 
             if (enabled)
@@ -301,7 +304,7 @@ public sealed partial class UiRenderer
         var next = on;
         using (node.Enter())
         {
-            LogRect(gui, el, node);
+            ReportBounds(gui, el, node);
             DrawBackground(gui, el);
 
             var clicked = Activate(gui, el);
@@ -376,11 +379,20 @@ public sealed partial class UiRenderer
 
     // ── templates & lists ────────────────────────────────────────────────────
 
-    void RenderInstance(Gui gui, UiInstanceRef instance)
+    void RenderInstance(Gui gui, UiElement host, UiInstanceRef instance)
     {
         if (ExpandInstance(instance) is { } expanded)
         {
-            RenderElement(gui, expanded);
+            var outer = instanceHost;
+            instanceHost = (host, expanded);
+            try
+            {
+                RenderElement(gui, expanded);
+            }
+            finally
+            {
+                instanceHost = outer;
+            }
         }
         else
         {
@@ -407,10 +419,21 @@ public sealed partial class UiRenderer
             }
 
             expanded = UiXmlParser.ParseFragment(raw);
+            LinkOrigins(expanded, template.Root);
             expandedTemplates[cacheKey] = expanded;
         }
 
         return expanded;
+    }
+
+    /// <summary>Points each expanded element at the template element in the same position, which has the line.</summary>
+    static void LinkOrigins(UiElement expanded, UiElement template)
+    {
+        expanded.Origin = template;
+        for (var i = 0; i < expanded.Children.Count && i < template.Children.Count; i++)
+        {
+            LinkOrigins(expanded.Children[i], template.Children[i]);
+        }
     }
 
     void RenderRepeat(Gui gui, UiElement el, UiRepeat repeat)

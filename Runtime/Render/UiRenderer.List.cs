@@ -49,12 +49,14 @@ public sealed partial class UiRenderer
         using (node.Enter())
         {
             collectionFocusOwners.Add(node.Id);
-            LogRect(gui, el, node);
+            ReportBounds(gui, el, node);
             gui.ScrollY();
             DrawBackground(gui, el);
             var scroll = gui.GetScrollState(node.Id);
             list.Measure(gui, CollectionGeometry(gui, el, node, scroll, items.Count, grid));
+            var outer = EnterClip(gui, node);
             RenderRows(gui, el, items, new ItemContext(list, listKey, node.Id, selected, enabled, grid));
+            clip = outer;
             if (gui.Pass == Pass.Pass2Render)
             {
                 RevealCursor(list, scroll);
@@ -133,7 +135,7 @@ public sealed partial class UiRenderer
         }
 
         var (width, viewport) = ViewportSize(gui, scroll);
-        var gap = Math.Max(node.Style.Gap, 0f);
+        var gap = Math.Max(node.Style.Gap.PixelsContribution, 0f);
         var (columns, cellWidth, rowHeight) = grid
             ? GridCells(gui, el, gap, width)
             : (1, width, StyleFloat(gui, el, "item-height", defaultItemHeight));

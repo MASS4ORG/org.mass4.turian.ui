@@ -33,7 +33,7 @@ public sealed partial class UiRenderer
         var next = current;
         using (node.Enter())
         {
-            LogRect(gui, el, node);
+            ReportBounds(gui, el, node);
             DrawBackground(gui, el);
             if (gui.Pass == Pass.Pass2Render)
             {
