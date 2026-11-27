@@ -5,13 +5,14 @@ namespace Turian.Editor.UI;
 public sealed partial class UiBuilderSession
 {
     /// <summary>Sets or adds an attribute; consecutive edits of the same attribute share one undo step.</summary>
-    public bool SetAttribute(UiNodeId id, string name, string value) => Edit(t => t.SetAttribute(id, name, value));
+    public bool SetAttribute(UiNodeId id, string name, string value)
+        => Edit(t => t.SetAttribute(id, name, value), SelectionKey(id, name));
 
     /// <summary>Removes an attribute.</summary>
     public bool RemoveAttribute(UiNodeId id, string name) => Edit(t => t.RemoveAttribute(id, name));
 
     /// <summary>Sets the text of an element without children; consecutive edits share one undo step.</summary>
-    public bool SetText(UiNodeId id, string text) => Edit(t => t.SetText(id, text));
+    public bool SetText(UiNodeId id, string text) => Edit(t => t.SetText(id, text), SelectionKey(id, "text"));
 
     /// <summary>Renames an element.</summary>
     public bool RenameElement(UiNodeId id, string name) => Edit(t => t.Rename(id, name));
@@ -45,7 +46,7 @@ public sealed partial class UiBuilderSession
             LastError = exception.Message;
             return false;
         }
-        return !ReferenceEquals(working, tree) && Commit(working, null, null);
+        return !ReferenceEquals(working, tree) && Commit(working, "Delete", null, null);
     }
 
     /// <summary>Deletes one element.</summary>
@@ -66,10 +67,14 @@ public sealed partial class UiBuilderSession
     {
         ArgumentNullException.ThrowIfNull(source);
         if (IsReadOnly) { LastError = ReadOnlyMessage; return false; }
-        return source != tree.Source && Commit(tree.WithSource(source), "source", null);
+        return source != tree.Source && Commit(tree.WithSource(source), "Edit source", "source", null);
     }
 
-    bool Edit(Func<UiSourceTree, UiEdit?> make)
+    // One field typed into over several selected elements is one change, whichever element each keystroke reaches.
+    string? SelectionKey(UiNodeId id, string field)
+        => selection.Count > 1 && selection.Contains(id) ? "selection:" + field : null;
+
+    bool Edit(Func<UiSourceTree, UiEdit?> make, string? sharedKey = null)
     {
         if (IsReadOnly) { LastError = ReadOnlyMessage; return false; }
         UiEdit? edit;
@@ -86,17 +91,16 @@ public sealed partial class UiBuilderSession
             return false;
         }
         var focus = edit.FocusIndex is { } index && index < next.Elements.Count ? next.Elements[index].Id : (UiNodeId?)null;
-        return Commit(next, edit.CoalesceKey, focus);
+        return Commit(next, edit.Description, sharedKey ?? edit.CoalesceKey, focus);
     }
 
-    bool Commit(UiSourceTree next, string? key, UiNodeId? focus)
+    bool Commit(UiSourceTree next, string label, string? key, UiNodeId? focus)
     {
-        if (key is null || key != lastKey || undo.Count == 0) { undo.Push(new Snapshot(tree, [.. selection])); }
-        redo.Clear();
+        var before = new Snapshot(tree, [.. selection]);
         tree = next;
         selection = [.. (focus is { } one ? [one] : selection).Where(id => tree.Find(id) is not null)];
-        lastKey = key;
         LastError = null;
+        Record(label, key, before);
         Touch();
         return true;
     }

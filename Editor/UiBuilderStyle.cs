@@ -2,7 +2,7 @@ using Gaya.Sdk;
 
 namespace Turian.Editor.UI;
 
-/// <summary>The few widgets the builder panel draws itself; every color and metric comes from the active theme.</summary>
+/// <summary>The few widgets the builder panels draw themselves; colors and metrics come from the active theme.</summary>
 static class UiBuilderStyle
 {
     public static ThemeTokens Theme => ThemeTokens.Current;

@@ -2,7 +2,7 @@ using System.Linq;
 
 namespace Turian.Editor.UI;
 
-/// <summary>The templates of new UI sources and the checks on where they may be written.</summary>
+/// <summary>The templates of new UI sources and how they are written.</summary>
 public static class UiNewDocuments
 {
     /// <summary>The minimal valid <c>.ui</c> document: the root element and one empty container.</summary>
@@ -12,56 +12,6 @@ public static class UiNewDocuments
     /// <summary>The minimal valid <c>.pss</c> style sheet: one rule.</summary>
     public const string StyleSheetSource =
         "/* UI style sheet. */\n\nVisualElement {\n    flex-direction = column;\n}\n";
-
-    /// <summary>
-    /// Checks the path the save dialog returned for a new document: inside the project's Assets folder, a new file, the
-    /// <c>.ui</c> extension (added when the user typed none).
-    /// </summary>
-    /// <param name="assetsDirectory">Absolute Assets folder of the open project.</param>
-    /// <param name="chosen">The path the dialog returned.</param>
-    /// <param name="path">The absolute file path to create, when valid.</param>
-    /// <param name="error">Why the path is not usable, when invalid.</param>
-    /// <returns>True when the path is usable.</returns>
-    public static bool TryAccept(string assetsDirectory, string? chosen, out string path, out string error)
-    {
-        path = string.Empty;
-        error = string.Empty;
-        if (assetsDirectory.Length == 0 || !Directory.Exists(assetsDirectory))
-        {
-            error = "Open a project first.";
-            return false;
-        }
-
-        if (string.IsNullOrWhiteSpace(chosen))
-        {
-            error = "Choose a file name such as Menu.ui.";
-            return false;
-        }
-
-        var extension = Path.GetExtension(chosen);
-        if (extension.Length > 0 && !extension.Equals(".ui", StringComparison.OrdinalIgnoreCase))
-        {
-            error = "UI documents use the .ui extension.";
-            return false;
-        }
-
-        var full = Path.GetFullPath(extension.Length == 0 ? chosen + ".ui" : chosen);
-        var relative = Path.GetRelativePath(assetsDirectory, full);
-        if (LeavesFolder(relative))
-        {
-            error = "Save the document inside the project's Assets folder.";
-            return false;
-        }
-
-        if (File.Exists(full))
-        {
-            error = "A file with that name already exists.";
-            return false;
-        }
-
-        path = full;
-        return true;
-    }
 
     /// <summary>Whether a path made relative to a folder lies outside it, or on another root.</summary>
     /// <param name="relative">The result of <see cref="Path.GetRelativePath"/>.</param>

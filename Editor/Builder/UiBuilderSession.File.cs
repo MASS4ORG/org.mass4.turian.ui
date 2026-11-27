@@ -4,26 +4,35 @@ namespace Turian.Editor.UI;
 
 public sealed partial class UiBuilderSession
 {
+    const string ChangedMessage = "The file changed on disk. Reload it or overwrite it.";
+    const string DeletedMessage = "The file was deleted on disk. Overwrite it to create it again.";
+
+    // The asset metadata beside the source, which keeps its id when a deleted source is written again.
+    byte[]? savedMeta;
+
     /// <summary>
-    /// Writes atomically. Refuses with <see cref="UiSaveResult.Conflict"/> when the file changed on disk unless
-    /// <paramref name="overwriteExternal"/> is set; a failed write keeps the document dirty and an unchanged document
-    /// writes nothing.
+    /// Writes atomically. Refuses with <see cref="UiSaveResult.Conflict"/> when the file changed on disk or was deleted
+    /// unless <paramref name="overwriteExternal"/> is set; a failed write keeps the document dirty and an unchanged
+    /// document writes nothing.
     /// </summary>
     public UiSaveResult Save(bool overwriteExternal = false)
     {
         if (IsReadOnly) { LastError = ReadOnlyMessage; return UiSaveResult.ReadOnly; }
         if (Path is null) { LastError = "No document path is set."; return UiSaveResult.Failed; }
+        UiSaveResult result;
         try
         {
-            var result = SaveCore(Path, overwriteExternal);
-            if (result != UiSaveResult.Saved) { return result; }
+            result = SaveCore(Path, overwriteExternal);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
         {
             LastError = exception.Message;
             return UiSaveResult.Failed;
         }
-        HasConflict = false;
+        if (result == UiSaveResult.NoChanges) { Settle(); }
+        if (result != UiSaveResult.Saved) { return result; }
+        ConflictReason = null;
+        IsSourceMissing = false;
         LastError = null;
         lastKey = null;
         Touch();
@@ -31,21 +40,24 @@ public sealed partial class UiBuilderSession
     }
 
     /// <summary>
-    /// Compares the file with what the session last read or wrote: a clean document is reloaded, a dirty one
-    /// reports a conflict and keeps its edits. Reads the file, so call it on focus or at a low rate.
+    /// Compares the file with what the session last read or wrote: a clean document is reloaded, a dirty one or a
+    /// deleted file reports a conflict and keeps the content. Reads the file, so call it at a low rate.
     /// </summary>
     public UiExternalChange CheckExternalChange()
     {
-        if (Path is null || !TryReadDisk(Path, out var existing) || !Differs(existing)) { return UiExternalChange.None; }
+        if (Path is null || !TryReadDisk(Path, out var existing)) { return UiExternalChange.None; }
+        if (!Differs(existing))
+        {
+            Settle();
+            return UiExternalChange.None;
+        }
         if (existing is null)
         {
-            HasConflict = true;
-            LastError = "The file was deleted on disk.";
+            ReportConflict(missing: true);
             return UiExternalChange.Deleted;
         }
         if (!IsDirty && TryAdopt(existing)) { return UiExternalChange.Reloaded; }
-        HasConflict = true;
-        LastError ??= "The file changed on disk.";
+        ReportConflict(missing: false);
         return UiExternalChange.Conflict;
     }
 
@@ -60,18 +72,36 @@ public sealed partial class UiBuilderSession
     UiSaveResult SaveCore(string path, bool overwriteExternal)
     {
         var existing = File.Exists(path) ? File.ReadAllBytes(path) : null;
-        if (!overwriteExternal && Differs(existing))
+        var differs = Differs(existing);
+        if (differs && !overwriteExternal)
         {
-            HasConflict = true;
-            LastError = "The file changed on disk. Reload it or overwrite it.";
+            ReportConflict(missing: existing is null);
             return UiSaveResult.Conflict;
         }
-        if (!IsDirty && existing is not null) { return UiSaveResult.NoChanges; }
+        if (!differs && !IsDirty && existing is not null) { return UiSaveResult.NoChanges; }
+        Write(path, missing: existing is null);
+        return UiSaveResult.Saved;
+    }
+
+    void Write(string path, bool missing)
+    {
         var bytes = format.Encode(tree.Source);
+        if (missing && savedBytes is not null) { Recreate(path); }
         WriteAtomically(path, bytes);
         savedBytes = bytes;
         savedSource = tree.Source;
-        return UiSaveResult.Saved;
+    }
+
+    // A deleted source takes its folder and metadata with it; both come back so references keep resolving.
+    void Recreate(string path)
+    {
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+        if (savedMeta is not null && !File.Exists(path + ".meta")) { WriteAtomically(path + ".meta", savedMeta); }
+    }
+
+    void RememberMeta()
+    {
+        if (Path is not null && TryReadDisk(Path + ".meta", out var bytes) && bytes is not null) { savedMeta = bytes; }
     }
 
     static void WriteAtomically(string path, byte[] bytes)
@@ -107,6 +137,25 @@ public sealed partial class UiBuilderSession
     bool Differs(byte[]? existing)
         => savedBytes is null ? existing is not null : existing is null || !existing.AsSpan().SequenceEqual(savedBytes);
 
+    // The check repeats, so only a new disagreement is announced.
+    void ReportConflict(bool missing)
+    {
+        var reason = missing ? DeletedMessage : ChangedMessage;
+        if (ConflictReason == reason) { return; }
+        ConflictReason = reason;
+        IsSourceMissing = missing;
+        Touch();
+    }
+
+    // The file holds what the session knows again, such as after a revert outside the editor.
+    void Settle()
+    {
+        if (ConflictReason is null) { return; }
+        ConflictReason = null;
+        IsSourceMissing = false;
+        Touch();
+    }
+
     bool TryAdopt(byte[] bytes)
     {
         try
@@ -128,12 +177,14 @@ public sealed partial class UiBuilderSession
         tree = tree.WithSource(text);
         savedBytes = bytes;
         savedSource = text;
-        undo.Clear();
-        redo.Clear();
+        History.Clear();
+        current = null;
         lastKey = null;
         selection = [.. selection.Where(id => tree.Find(id) is not null)];
-        HasConflict = false;
+        ConflictReason = null;
+        IsSourceMissing = false;
         LastError = null;
+        RememberMeta();
         Touch();
     }
 }

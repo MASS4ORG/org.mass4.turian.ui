@@ -2,7 +2,7 @@ using Gaya.Sdk;
 
 namespace Turian.Tests;
 
-/// <summary>Per-document view state in the workspace, stable element paths, and the Save/Don't Save/Cancel switch.</summary>
+/// <summary>Per-document view state in the workspace, stable element paths and the diagnostics strip.</summary>
 public sealed class UiWorkspaceTests : IDisposable
 {
     const string Source = """
@@ -21,9 +21,6 @@ public sealed class UiWorkspaceTests : IDisposable
 
     /// <inheritdoc />
     public void Dispose() => directory.Dispose();
-
-    static UiDocumentController Controller(UiWorkspaceStore? store = null)
-        => new(static _ => false) { ExternalCheckInterval = TimeSpan.Zero, Workspace = store };
 
     /// <summary>Settings that keep the one hidden page's value in memory, as the personal scope does.</summary>
     static (IEditorSettings Settings, Func<string?> Stored, Action<string> Seed) MemorySettings()
@@ -118,28 +115,6 @@ public sealed class UiWorkspaceTests : IDisposable
         Assert.Equal("200%", UiViewSizes.ZoomLabel(2f));
     }
 
-    /// <summary>Without a document the view setters do nothing, and a new file that cannot be written is reported.</summary>
-    [Fact]
-    public void Controller_ViewSettersNeedADocumentAndCreateReportsWriteFailures()
-    {
-        using var controller = Controller();
-
-        controller.SetSize(800, 600);
-        controller.SetData("{}");
-        controller.SetCollapsed(["/UI[0]"]);
-
-        Assert.Null(controller.Preview);
-        Assert.Equal(UiViewSizes.Presets[UiViewSizes.DefaultPreset].Width, controller.View.Width);
-        Assert.Equal(["/UI[0]"], controller.View.Collapsed);
-
-        var blocker = directory.Write("blocker", "x");
-        Assert.False(controller.Create(Path.Combine(blocker, "new.ui")));
-        Assert.Null(controller.Session);
-        Assert.NotNull(controller.Notice);
-        controller.ShowNotice("hello", isError: false);
-        Assert.Equal(UiBannerKind.Info, Assert.Single(controller.Banners()).Kind);
-    }
-
     /// <summary>A fixed zoom scales the image from the area's corner; zero fits it, and an empty image has no size.</summary>
     [Fact]
     public void CanvasGeometry_PlacesAtAFixedZoomOrFits()
@@ -154,59 +129,46 @@ public sealed class UiWorkspaceTests : IDisposable
         Assert.Equal(0f, UiCanvasGeometry.Place(0, 0, area, 2f).W, 0.001f);
     }
 
-    /// <summary>Size, zoom, collapsed rows, selection and data of a document come back after reopening it.</summary>
-    [Fact]
-    public void View_IsRememberedAcrossReopening()
-    {
-        var (settings, stored, _) = MemorySettings();
-        var store = new UiWorkspaceStore(settings, directory.FilePath(string.Empty));
-        var path = directory.Write("a.ui", Source);
-        using (var controller = Controller(store))
-        {
-            controller.Open(path);
-            controller.Update();
-            var tree = controller.Session!.Tree;
-            controller.SetSize(390, 844);
-            controller.SetZoom(2f);
-            controller.SetData("{ \"Score\": 3 }");
-            controller.SetCollapsed([UiNodePath.Of(tree.Elements.Single(static e => e.Attribute("name")?.Value == "group"))]);
-            controller.Session.Select([tree.Named("b"), tree.Named("go")]);
-            controller.Update();
-            controller.Discard();
-        }
-
-        Assert.Contains("a.ui", stored(), StringComparison.Ordinal);
-        using var reopened = Controller(store);
-        reopened.Open(path);
-        reopened.Update();
-
-        Assert.Equal((390, 844), (reopened.Preview!.Width, reopened.Preview.Height));
-        Assert.Equal(2f, reopened.View.Zoom, 0.001f);
-        Assert.Equal("{ \"Score\": 3 }", reopened.Preview.DataJson);
-        var tree2 = reopened.Session!.Tree;
-        Assert.Equal([tree2.Named("b"), tree2.Named("go")], reopened.Session.Selection);
-        Assert.Single(reopened.View.Collapsed);
-    }
-
     /// <summary>The view lives only in the workspace state: the document bytes and the project files never change.</summary>
     [Fact]
     public void View_NeverTouchesTheDocument()
     {
         var (settings, stored, _) = MemorySettings();
+        var store = new UiWorkspaceStore(settings, directory.FilePath(string.Empty));
         var path = directory.Write("a.ui", Source);
-        using var controller = Controller(new UiWorkspaceStore(settings, directory.FilePath(string.Empty)));
-        controller.Open(path);
-        controller.Update();
+        var session = UiBuilderSession.Open(path);
+        using var preview = new UiPreviewSession(session);
+        var views = new UiViewKeeper(session, preview, () => store);
+        views.Sync();
 
-        controller.SetSize(800, 600);
-        controller.SetData("{ \"A\": 1 }");
-        controller.Session!.Select(controller.Session.Tree.Named("go"));
-        controller.Update();
+        views.SetSize(800, 600);
+        views.SetData("{ \"A\": 1 }");
+        session.Select(session.Tree.Named("go"));
+        views.Sync();
 
+        Assert.True(views.IsRestored);
         Assert.Equal(Source, File.ReadAllText(path));
-        Assert.False(controller.Session.IsDirty);
+        Assert.False(session.IsDirty);
         Assert.NotNull(stored());
         Assert.Single(Directory.EnumerateFiles(directory.FilePath(string.Empty)));
+    }
+
+    /// <summary>Without a store nothing is restored or written, and the view still changes.</summary>
+    [Fact]
+    public void View_WithoutAStoreStaysInMemory()
+    {
+        var session = UiBuilderSession.Open(directory.Write("a.ui", Source));
+        using var preview = new UiPreviewSession(session);
+        var views = new UiViewKeeper(session, preview, static () => null);
+
+        views.SetZoom(2f);
+        views.SetCollapsed(["/UI[0]"]);
+        views.Sync();
+        views.Remember();
+
+        Assert.False(views.IsRestored);
+        Assert.Equal(2f, views.View.Zoom, 0.001f);
+        Assert.Equal(["/UI[0]"], views.View.Collapsed);
     }
 
     /// <summary>Stale and hostile stored entries are cleaned or ignored while the document opens normally.</summary>
@@ -220,15 +182,16 @@ public sealed class UiWorkspaceTests : IDisposable
             {"a.ui":{"Width":-4,"Height":99999999,"Zoom":1e9,"Collapsed":["/Gone[0]",null,"junk"],
               "Selected":["/UI[0]/Nope[3]","/UI[0]/VisualElement[0]"],"Data":null}}
             """);
+        var session = UiBuilderSession.Open(path);
+        using var preview = new UiPreviewSession(session);
+        var views = new UiViewKeeper(session, preview, () => store);
 
-        using var controller = Controller(store);
-        controller.Open(path);
-        controller.Update();
+        views.Sync();
 
-        Assert.Equal((16, 8192), (controller.Preview!.Width, controller.Preview.Height));
-        Assert.Equal(8f, controller.View.Zoom, 0.001f);
-        Assert.Equal(controller.Session!.Tree.Named("root"), Assert.Single(controller.Session.Selection));
-        Assert.Equal(string.Empty, controller.Preview.DataJson);
+        Assert.Equal((16, 8192), (preview.Width, preview.Height));
+        Assert.Equal(8f, views.View.Zoom, 0.001f);
+        Assert.Equal(session.Tree.Named("root"), Assert.Single(session.Selection));
+        Assert.Equal(string.Empty, preview.DataJson);
     }
 
     /// <summary>Hierarchy collapse state maps to paths and back, and unknown paths do nothing.</summary>
@@ -267,110 +230,26 @@ public sealed class UiWorkspaceTests : IDisposable
         Assert.Null(lonely.Load("/x/a.ui"));
     }
 
-    /// <summary>Save, Don't Save and Cancel decide what happens to a dirty document when another one is opened.</summary>
+    /// <summary>Source problems come first; the preview's duplicate parse error is dropped, warnings are kept.</summary>
     [Fact]
-    public void Open_WhileDirtyAsksTheHost()
+    public void DiagnosticsList_MergesSourceAndPreviewProblems()
     {
-        var first = directory.Write("a.ui", Source);
-        var second = directory.Write("b.ui", Source);
-        using var controller = Controller();
-        Action<bool>? answer = null;
-        var asked = 0;
-        controller.ConfirmReplace = (_, decide) =>
-        {
-            asked++;
-            answer = decide;
-        };
-        controller.Open(first);
-        var session = controller.Session!;
-        session.SetAttribute(session.Tree.Named("go"), "class", "x");
+        var path = directory.Write("a.ui", "<UI><Style src=\"gone.pss\" /><VisualElement /></UI>");
+        var session = UiBuilderSession.Open(path);
+        using var preview = new UiPreviewSession(session);
+        preview.Update();
 
-        Assert.False(controller.Open(second));
-        Assert.Equal(1, asked);
-        Assert.Same(session, controller.Session);
-        Assert.Null(controller.Notice);
+        var clean = UiDiagnosticsList.Collect(session, preview);
+        Assert.Equal(UiPreviewSeverity.Warning, Assert.Single(clean).Severity);
 
-        answer!(false);
-        Assert.Same(session, controller.Session);
-        Assert.True(session.IsDirty);
+        session.SetSource("<UI>\n<VisualElement>\n</UI>");
+        preview.Update();
+        var broken = UiDiagnosticsList.Collect(session, preview);
 
-        controller.Open(second);
-        Assert.Equal(2, asked);
-        answer!(true);
-        Assert.EndsWith("b.ui", controller.Session!.Path, StringComparison.Ordinal);
-        Assert.Equal(Source, File.ReadAllText(first));
-    }
-
-    /// <summary>A save the host does first decides: written edits survive on disk, and a failed save keeps the document.</summary>
-    [Fact]
-    public void Open_WhileDirtySavesOrKeepsTheDocument()
-    {
-        var first = directory.Write("a.ui", Source);
-        var second = directory.Write("b.ui", Source);
-        using var controller = Controller();
-        controller.ConfirmReplace = (session, decide) => decide(controller.TrySave(out _));
-        controller.Open(first);
-        var session = controller.Session!;
-        session.SetAttribute(session.Tree.Named("go"), "class", "saved");
-
-        controller.Open(second);
-
-        Assert.EndsWith("b.ui", controller.Session!.Path, StringComparison.Ordinal);
-        Assert.Contains("class=\"saved\"", File.ReadAllText(first), StringComparison.Ordinal);
-
-        var other = controller.Session;
-        other.SetAttribute(other.Tree.Named("go"), "class", "unsaved");
-        File.WriteAllText(second, Source.Replace("Go", "Gone", StringComparison.Ordinal));
-        controller.Update(checkNow: true);
-
-        controller.Open(first);
-
-        Assert.Same(other, controller.Session);
-        Assert.True(other.IsDirty);
-    }
-
-    /// <summary>Creating a document while dirty asks too, and a second request replaces the first while the question is open.</summary>
-    [Fact]
-    public void Create_WhileDirtyAsksAndTheLastRequestWins()
-    {
-        var first = directory.Write("a.ui", Source);
-        using var controller = Controller();
-        Action<bool>? answer = null;
-        var asked = 0;
-        controller.ConfirmReplace = (_, decide) =>
-        {
-            asked++;
-            answer = decide;
-        };
-        controller.Open(first);
-        controller.Session!.SetAttribute(controller.Session.Tree.Named("go"), "class", "x");
-
-        Assert.False(controller.Create(directory.FilePath("n1.ui")));
-        Assert.False(controller.Open(directory.Write("b.ui", Source)));
-        Assert.False(controller.Create(directory.FilePath("n2.ui")));
-        Assert.Equal(1, asked);
-        answer!(true);
-
-        Assert.EndsWith("n2.ui", controller.Session!.Path, StringComparison.Ordinal);
-        Assert.False(File.Exists(directory.FilePath("n1.ui")));
-    }
-
-    /// <summary>An answer that arrives after the document was dropped or replaced does not open anything stale.</summary>
-    [Fact]
-    public void Open_IgnoresAnAnswerForAnotherDocument()
-    {
-        var first = directory.Write("a.ui", Source);
-        using var controller = Controller();
-        Action<bool>? answer = null;
-        controller.ConfirmReplace = (_, decide) => answer = decide;
-        controller.Open(first);
-        controller.Session!.SetAttribute(controller.Session.Tree.Named("go"), "class", "x");
-        controller.Open(directory.Write("b.ui", Source));
-
-        controller.Discard();
-        controller.Open(directory.Write("c.ui", Source));
-        answer!(true);
-
-        Assert.EndsWith("c.ui", controller.Session!.Path, StringComparison.Ordinal);
+        Assert.NotEmpty(broken);
+        Assert.All(broken, static line => Assert.Equal(UiPreviewSeverity.Error, line.Severity));
+        Assert.Equal(session.Diagnostics.Count, broken.Count);
+        Assert.Equal(session.Diagnostics[0].ToString(), broken[0].Text);
+        Assert.Empty(UiDiagnosticsList.Collect(UiBuilderSession.CreateInMemory("<UI><VisualElement/></UI>"), null));
     }
 }

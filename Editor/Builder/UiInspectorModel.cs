@@ -1,4 +1,5 @@
 using System.Linq;
+using MASS4.Attributes;
 
 namespace Turian.Editor.UI;
 
@@ -11,7 +12,7 @@ public enum UiFieldKind
     InnerText,
 }
 
-/// <summary>One editable row of the inspector.</summary>
+/// <summary>One editable value of an element.</summary>
 /// <param name="Name">Attribute name, or <c>text</c> for inner text.</param>
 /// <param name="Value">Current decoded value; empty when the attribute is absent.</param>
 /// <param name="Kind">Where the value lives in the source.</param>
@@ -23,12 +24,44 @@ public readonly record struct UiInspectorField(string Name, string Value, UiFiel
 }
 
 /// <summary>
-/// The rows the inspector shows for an element and the rules that turn an edit into a session edit. Each commit is one
-/// session edit, so typing in a field coalesces into a single undo step.
+/// Describes selected UI elements to the studio's Inspector and holds the rules that turn an edit there into a session
+/// edit. Each commit is one session edit, so typing in a field coalesces into a single undo step.
 /// </summary>
-public static class UiInspectorModel
+public sealed class UiInspectorModel : IInspectorSource
 {
     static readonly string[] Standard = ["name", "class", "text"];
+
+    /// <inheritdoc />
+    public Type SelectionType => typeof(UiElementSubject);
+
+    /// <inheritdoc />
+    public InspectorSchema? Describe(object selection)
+    {
+        if (selection is not UiElementSubject { IsAlive: true } subject)
+        {
+            return null;
+        }
+
+        var session = subject.Document.Session;
+        var element = session.Tree.Find(subject.Id)!;
+        var properties = Fields(session.Tree, element).Select(field => Property(subject, field)).ToList();
+        if (session.IsReadOnly)
+        {
+            return new InspectorSchema(UiHierarchyModel.Label(element), properties);
+        }
+
+        // An id of its own keeps the draft out of a selection of several elements, which has no Add button.
+        properties.Add(new InspectorProperty($"turian.ui.new-attribute.{subject.Key}", "New Attribute", typeof(string),
+            () => subject.NewAttribute, value => subject.NewAttribute = value as string ?? string.Empty)
+        {
+            Tooltip = "The name of an attribute to add to the element.",
+        });
+        return new InspectorSchema(UiHierarchyModel.Label(element), properties,
+        [
+            new Autoformers.Button("Add Attribute", () => AddDraft(subject),
+                () => IsValidAttributeName(subject.NewAttribute.Trim())),
+        ]);
+    }
 
     /// <summary>Rows for an element: name, class and text first, then its other attributes in source order.</summary>
     /// <param name="tree">The tree the element belongs to.</param>
@@ -40,7 +73,7 @@ public static class UiInspectorModel
         var fields = new List<UiInspectorField>();
         foreach (var name in Standard)
         {
-            fields.Add(name == "text" ? TextField(tree, element) : Attribute(element, name));
+            fields.Add(Field(tree, element, name));
         }
 
         foreach (var attribute in element.Attributes)
@@ -111,7 +144,37 @@ public static class UiInspectorModel
         return name.Skip(1).All(static c => IsStart(c) || char.IsAsciiDigit(c) || c is '-' or '.');
     }
 
+    // Accessors read the element again each time, since edits and undo replace the tree.
+    static InspectorProperty Property(UiElementSubject subject, UiInspectorField described)
+    {
+        var name = described.Name;
+        var session = subject.Document.Session;
+        UiInspectorField Current() => session.Tree.Find(subject.Id) is { } element
+            ? Field(session.Tree, element, name)
+            : new UiInspectorField(name, string.Empty, UiFieldKind.Attribute, false);
+
+        return new InspectorProperty(name, name, typeof(string), () => Current().Value,
+            value => Commit(session, subject.Id, Current(), value as string ?? string.Empty))
+        {
+            IsReadOnly = session.IsReadOnly,
+            IsSet = () => Current().Removable,
+            Reset = described.Kind == UiFieldKind.Attribute ? () => Remove(session, subject.Id, Current()) : null,
+            Attributes = name == "text" ? [new TextAreaAttribute(1, 6)] : [],
+        };
+    }
+
+    static void AddDraft(UiElementSubject subject)
+    {
+        if (Add(subject.Document.Session, subject.Id, subject.NewAttribute))
+        {
+            subject.NewAttribute = string.Empty;
+        }
+    }
+
     static bool IsStart(char c) => char.IsLetter(c) || c is '_' or ':';
+
+    static UiInspectorField Field(UiSourceTree tree, UiSourceElement element, string name)
+        => name == "text" ? TextField(tree, element) : Attribute(element, name);
 
     static UiInspectorField Attribute(UiSourceElement element, string name)
     {

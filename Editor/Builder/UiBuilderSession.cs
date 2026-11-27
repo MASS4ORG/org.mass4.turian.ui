@@ -31,69 +31,107 @@ public enum UiExternalChange
 }
 
 /// <summary>
-/// Headless state of one open UI document: source tree, selection, coalescing undo/redo, dirty state, atomic save and
-/// external change handling. Panels and the host's document editor contract sit on top of it.
+/// Headless state of one open UI document: source tree, selection, edits recorded in an undo history, dirty state,
+/// atomic save and external change handling. The workspace document and its panels sit on top of it.
 /// </summary>
 public sealed partial class UiBuilderSession
 {
     const string ReadOnlyMessage = "The document is read-only.";
 
-    readonly Stack<Snapshot> undo = new();
-    readonly Stack<Snapshot> redo = new();
     UiSourceTree tree;
     List<UiNodeId> selection = [];
     string? lastKey;
+    Change? current;
+    bool isReadOnly;
     UiFileText format;
     byte[]? savedBytes;
     string savedSource;
 
-    UiBuilderSession(string? path, UiSourceTree tree, UiFileText format, byte[]? savedBytes, string savedSource)
+    UiBuilderSession(string? path, UiSourceTree tree, UiFileText format, byte[]? savedBytes, string savedSource,
+        IDocumentHistory? history)
     {
         Path = path;
         this.tree = tree;
         this.format = format;
         this.savedBytes = savedBytes;
         this.savedSource = savedSource;
+        History = history ?? new DocumentHistory();
     }
 
-    /// <summary>Raised after any change of source, selection, undo history or save state.</summary>
+    /// <summary>Raised after any change of source, selection, undo history, read-only policy or save state.</summary>
     public event Action? Changed;
 
     /// <summary>Absolute file path of the document.</summary>
     public string? Path { get; }
+
+    /// <summary>Where each edit is recorded, so that the host's Undo and Redo reach it.</summary>
+    public IDocumentHistory History { get; }
+
     /// <summary>Whether edits and saves are refused (read-only package or project policy).</summary>
-    public bool IsReadOnly { get; set; }
-    /// <summary>Whether the file changed on disk while the document had unsaved edits.</summary>
-    public bool HasConflict { get; private set; }
-    /// <summary>Message of the last refused edit, failed save or detected external change.</summary>
+    public bool IsReadOnly
+    {
+        get => isReadOnly;
+        set
+        {
+            if (isReadOnly != value)
+            {
+                isReadOnly = value;
+                Touch();
+            }
+        }
+    }
+
+    /// <summary>Whether the file changed on disk while the document had unsaved edits, or was deleted.</summary>
+    public bool HasConflict => ConflictReason is not null;
+
+    /// <summary>Why the file and the document disagree, or null when they do not.</summary>
+    public string? ConflictReason { get; private set; }
+
+    /// <summary>Whether the file the document was read from is gone, so only the document holds its content.</summary>
+    public bool IsSourceMissing { get; private set; }
+
+    /// <summary>Message of the last refused edit, failed save or unreadable external change.</summary>
     public string? LastError { get; private set; }
+
     /// <summary>Increases on every change, so panels can cache work per source version.</summary>
     public int Version { get; private set; }
+
     /// <summary>Current syntax tree.</summary>
     public UiSourceTree Tree => tree;
+
     /// <summary>Current source text.</summary>
     public string Source => tree.Source;
+
     /// <summary>Diagnostics of the current source.</summary>
     public IReadOnlyList<UiDiagnostic> Diagnostics => tree.Diagnostics;
+
     /// <summary>Whether the source differs from the last successful open or save.</summary>
     public bool IsDirty => tree.Source != savedSource;
+
     /// <summary>Whether an earlier state can be restored.</summary>
-    public bool CanUndo => undo.Count > 0;
+    public bool CanUndo => History.CanUndo;
+
     /// <summary>Whether an undone state can be restored.</summary>
-    public bool CanRedo => redo.Count > 0;
+    public bool CanRedo => History.CanRedo;
+
     /// <summary>Selected elements in selection order.</summary>
     public IReadOnlyList<UiNodeId> Selection => selection;
+
     /// <summary>The most recently selected element, or null.</summary>
     public UiNodeId? PrimarySelection => selection.Count > 0 ? selection[^1] : null;
 
     /// <summary>Opens a file and keeps its bytes for no-op saves and conflict detection.</summary>
+    /// <param name="path">The source file.</param>
+    /// <param name="history">Where edits are recorded; a history of its own when null.</param>
     /// <exception cref="IOException">The file cannot be read or is not valid text.</exception>
-    public static UiBuilderSession Open(string path)
+    public static UiBuilderSession Open(string path, IDocumentHistory? history = null)
     {
         var fullPath = System.IO.Path.GetFullPath(path);
         var bytes = File.ReadAllBytes(fullPath);
         var (format, text) = UiFileText.Decode(bytes);
-        return new UiBuilderSession(fullPath, UiSourceTree.Parse(text), format, bytes, text);
+        var session = new UiBuilderSession(fullPath, UiSourceTree.Parse(text), format, bytes, text, history);
+        session.RememberMeta();
+        return session;
     }
 
     /// <summary>Starts a new document at a path without writing it; it is dirty until saved.</summary>
@@ -103,14 +141,15 @@ public sealed partial class UiBuilderSession
         ArgumentNullException.ThrowIfNull(source);
         var fullPath = System.IO.Path.GetFullPath(path);
         if (File.Exists(fullPath)) { throw new IOException("The file already exists."); }
-        return new UiBuilderSession(fullPath, UiSourceTree.Parse(source), UiFileText.Default(), null, string.Empty);
+        var tree = UiSourceTree.Parse(source);
+        return new UiBuilderSession(fullPath, tree, UiFileText.Default(), null, string.Empty, null);
     }
 
     /// <summary>Creates a clean session without a file, for previews and tests; saving it fails.</summary>
     public static UiBuilderSession CreateInMemory(string source)
     {
         ArgumentNullException.ThrowIfNull(source);
-        return new UiBuilderSession(null, UiSourceTree.Parse(source), UiFileText.Default(), null, source);
+        return new UiBuilderSession(null, UiSourceTree.Parse(source), UiFileText.Default(), null, source, null);
     }
 
     /// <summary>Replaces the selection with one element, or clears it for null or an unknown id.</summary>
@@ -128,10 +167,20 @@ public sealed partial class UiBuilderSession
     }
 
     /// <summary>Restores the previous state and its selection.</summary>
-    public bool Undo() => Travel(undo, redo);
+    public bool Undo()
+    {
+        if (!History.CanUndo) { return false; }
+        History.Undo();
+        return true;
+    }
 
     /// <summary>Restores the next state and its selection.</summary>
-    public bool Redo() => Travel(redo, undo);
+    public bool Redo()
+    {
+        if (!History.CanRedo) { return false; }
+        History.Redo();
+        return true;
+    }
 
     void SetSelection(List<UiNodeId> ids)
     {
@@ -142,15 +191,30 @@ public sealed partial class UiBuilderSession
         Touch();
     }
 
-    bool Travel(Stack<Snapshot> from, Stack<Snapshot> to)
+    // Edits that share a key, such as keystrokes in one field, stay one step: the step takes the latest state.
+    void Record(string label, string? key, Snapshot before)
     {
-        if (!from.TryPop(out var target)) { return false; }
-        to.Push(new Snapshot(tree, [.. selection]));
+        var after = new Snapshot(tree, [.. selection]);
+        if (key is not null && key == lastKey && current is not null && History.CanUndo)
+        {
+            current.After = after;
+        }
+        else
+        {
+            var change = new Change(before, after);
+            current = change;
+            History.Record(label, () => Restore(change.Before), () => Restore(change.After));
+        }
+
+        lastKey = key;
+    }
+
+    void Restore(Snapshot target)
+    {
         tree = target.Tree;
         selection = [.. target.Selection.Where(id => tree.Find(id) is not null)];
         lastKey = null;
         Touch();
-        return true;
     }
 
     void Touch()
@@ -160,4 +224,11 @@ public sealed partial class UiBuilderSession
     }
 
     sealed record Snapshot(UiSourceTree Tree, UiNodeId[] Selection);
+
+    sealed class Change(Snapshot before, Snapshot after)
+    {
+        public Snapshot Before { get; } = before;
+
+        public Snapshot After { get; set; } = after;
+    }
 }
