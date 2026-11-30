@@ -10,7 +10,7 @@ namespace Turian.Engine.UI;
 /// World-space panels render to their own quads. The weak component registry avoids walking unrelated scene
 /// nodes; active membership and hierarchy order are evaluated for the known panels each frame.
 /// </remarks>
-public sealed class UiManager : IUiPresenter
+public sealed partial class UiManager : IUiPresenter
 {
     readonly Vulkan vulkan;
     readonly IInputSource? inputSource;
@@ -78,6 +78,7 @@ public sealed class UiManager : IUiPresenter
     {
         found.Clear();
         Collect(root, found);
+        BeginHitFrame();
 
         var panels = found
             .Where(c => IsDrawable(c) && c.Mode is UiRenderMode.ScreenSpaceOverlay or UiRenderMode.ScreenSpaceCamera)
@@ -87,13 +88,23 @@ public sealed class UiManager : IUiPresenter
         Log.Logger.LogDebug("UI panels: {p} found, {lenght} eligible", found.Count, panels.Length);
         if (panels.Length == 0)
         {
+            ClearHits();
             return null;
         }
 
-        var builders = panels.Select(panel => ResolveBuild(panel, deltaTime)).OfType<Action<Gui>>().ToList();
+        var builders = panels
+            .Select(panel =>
+            {
+                var build = ResolveBuild(panel, deltaTime, out var renderer, screenSpace: true);
+                return (panel.Id, Build: build, Renderer: renderer);
+            })
+            .Where(layer => layer.Build is not null)
+            .Select(layer => (layer.Id, Build: layer.Build!, layer.Renderer))
+            .ToList();
 
         if (builders.Count == 0)
         {
+            ClearHits();
             return null;
         }
 
@@ -108,19 +119,100 @@ public sealed class UiManager : IUiPresenter
 
         overlayRuntime ??= new UiRuntime(vulkan, scale.PixelWidth, scale.PixelHeight, inputSource: inputSource);
         overlayRuntime.Navigation.Load(ResolveNavigationActions(panels[^1]));
+        PrepareOutlines();
 
         var texture = overlayRuntime.Render(
             gui =>
             {
-                foreach (var build in builders)
+                var size = new Vector2(scale.PixelWidth, scale.PixelHeight) / scale.CanvasScale;
+                var owner = builders.Count > 1 && gui.Pass == Pass.Pass2Render && !gui.IsPointerOverBlocker
+                    ? PointerOwner(builders, gui)
+                    : -1;
+                var captured = gui.PointerCapture is not null;
+                try
                 {
-                    build(gui);
+                    for (var i = 0; i < builders.Count; i++)
+                    {
+                        overlayRuntime.Navigation.PointerOccluded = owner >= 0 && (i < owner || captured && i != owner);
+                        DrawLayer(gui, builders[i].Id, builders[i].Build, size, i);
+                    }
                 }
+                finally
+                {
+                    overlayRuntime.Navigation.PointerOccluded = false;
+                }
+
+                DrawOutlines(gui, scale, builders.Count);
             },
             scale.PixelWidth, scale.PixelHeight, deltaTime, scale.CanvasScale);
+        PublishHits(scale);
 
         Log.Logger.LogDebug("UI rendered -> texture {Width}x{Height}", texture.Width, texture.Height);
         return texture;
+    }
+
+    static int PointerOwner(List<(Guid Id, Action<Gui> Build, UiRenderer? Renderer)> layers, Gui gui)
+    {
+        if (gui.PointerCapture is { } captured)
+        {
+            for (var i = layers.Count - 1; i >= 0; i--)
+            {
+                if (layers[i].Renderer is { } renderer
+                    && renderer.PaintedNodes.Any(node => ContainsId(node, captured)))
+                {
+                    return i;
+                }
+            }
+        }
+
+        var pointer = gui.Input.MousePosition;
+        for (var i = layers.Count - 1; i >= 0; i--)
+        {
+            if (layers[i].Renderer is { } renderer && renderer.PaintedNodes.Any(node => Contains(node, pointer)))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    static bool ContainsId(LayoutNode node, string id) => node.Id == id
+        || node.ChildNodes.Any(child => ContainsId(child, id));
+
+    static bool Contains(LayoutNode node, Vector2 pointer)
+    {
+        if (node.Rect.W <= 0f || node.Rect.H <= 0f || !node.Rect.Contains(node.ScreenToLocal(pointer)))
+        {
+            return false;
+        }
+
+        for (var ancestor = node.Parent; ancestor is not null; ancestor = ancestor.Parent)
+        {
+            if (ancestor.Scope.HasLocal<LayoutNodeScopeIsClipped>()
+                && ancestor.Scope.Get<LayoutNodeScopeIsClipped>().Value
+                && !ancestor.Rect.Contains(ancestor.ScreenToLocal(pointer)))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Draws one screen-space panel as a full-viewport layer over the ones before it. The layer is out of the flow
+    /// (so layers overlap instead of stacking), keyed by the panel id (so identical root names cannot collide),
+    /// raised by its position in sort order, and transparent to the pointer itself: only the interactive elements
+    /// inside it take input, so clicks pass through unpainted areas to the layers below.
+    /// </summary>
+    static void DrawLayer(Gui gui, Guid panelId, Action<Gui> build, Vector2 size, int order)
+    {
+        using (gui.Node(size.X, size.Y, $"ui/layer/{panelId:N}").Absolute(0, 0).HitTestVisible(false).Enter())
+        {
+            gui.SetZIndex(order);
+            build(gui);
+        }
     }
 
     /// <summary>
@@ -162,7 +254,7 @@ public sealed class UiManager : IUiPresenter
                 ? hitPixels
                 : null);
 
-            if (ResolveBuild(panel, frame.DeltaTime) is not { } build)
+            if (ResolveBuild(panel, frame.DeltaTime, out _) is not { } build)
             {
                 continue;
             }
@@ -186,8 +278,10 @@ public sealed class UiManager : IUiPresenter
         panel is { IsActive: true, IsAttached: true, Node.IsActive: true };
 
     /// <summary>The panel's code-built UI, or its document's renderer after ticking the document's controller.</summary>
-    Action<Gui>? ResolveBuild(UiDocumentComponent panel, float deltaTime)
+    Action<Gui>? ResolveBuild(UiDocumentComponent panel, float deltaTime, out UiRenderer? renderer,
+        bool screenSpace = false)
     {
+        renderer = null;
         if (panel.OnBuild is { } onBuild)
         {
             return onBuild;
@@ -198,7 +292,10 @@ public sealed class UiManager : IUiPresenter
             return null;
         }
 
+        renderer = resolved.Renderer;
+        renderer.TrackPointerBounds = screenSpace;
         resolved.Controller?.OnUpdate(deltaTime);
+        resolved.Renderer.PaintedBoundsSink = screenSpace && !IsPlaying ? resolved.Sink : null;
         resolved.Renderer.PrepareText();
         return resolved.Renderer.Render;
     }
@@ -273,6 +370,12 @@ public sealed class UiManager : IUiPresenter
             return null;
         }
 
+        if (PreviewFor(panel) is { } state)
+        {
+            return ResolvePreviewBuilder(panel, db, state);
+        }
+
+        previewRenderers.Remove(panel.Id);
         if (LoadDocument(panel, db) is not { } loaded) { return null; }
         var (docAsset, document) = loaded;
 
@@ -311,13 +414,9 @@ public sealed class UiManager : IUiPresenter
     CachedRenderer CreateDocumentRenderer(UiDocumentComponent panel, AssetDatabase db,
         UiDocument document, UiDocumentAsset docAsset, string key, CachedRenderer? previous)
     {
-        var renderer = new UiRenderer(document)
-        {
-            ImageResolver = new UiImageResolver(db).Resolve,
-            FontResolver = new UiFontResolver(db).Resolve,
-            TextResolver = ResolveText,
-        };
+        var renderer = NewRenderer(db, document);
         AddStyleSheets(renderer, db, panel, document, docAsset.RelativePath);
+        CarryState(previous, panel, renderer);
 
         var controller = ReuseController(previous, panel, document) ?? CreateController(document.ControllerType);
         if (controller is not null)
@@ -327,7 +426,7 @@ public sealed class UiManager : IUiPresenter
 
         renderer.BindDataAssets(panel.DataAssets);
         renderer.BindButtons(panel.Node?.Components.OfType<ButtonComponent>() ?? []);
-        return new CachedRenderer(panel, panel.Document.AssetId, key, renderer, controller);
+        return new CachedRenderer(panel, panel.Document.AssetId, key, renderer, controller, null, SinkFor(panel));
     }
 
     /// <summary>Authored text; a key stands in only when the element has no text of its own.</summary>
@@ -357,6 +456,19 @@ public sealed class UiManager : IUiPresenter
 
         controller.Detach();
         return controller;
+    }
+
+    /// <summary>
+    /// Hands the control state of the renderer a reload replaces (toggles, tab pages, field text) to its successor,
+    /// when it drew the same document for the same panel.
+    /// </summary>
+    static void CarryState(CachedRenderer? previous, UiDocumentComponent panel, UiRenderer renderer)
+    {
+        if (previous is not null && ReferenceEquals(previous.Panel, panel)
+            && previous.DocumentId == panel.Document.AssetId)
+        {
+            renderer.RestoreState(previous.Renderer.CaptureState());
+        }
     }
 
     static void AddStyleSheets(
@@ -461,9 +573,12 @@ public sealed class UiManager : IUiPresenter
 
         worldPanels.Clear();
         renderers.Clear();
+        previewRenderers.Clear();
+        ClearHits();
         found.Clear();
     }
 
     sealed record CachedRenderer(
-        UiDocumentComponent Panel, Guid DocumentId, string SheetKey, UiRenderer Renderer, UiController? Controller);
+        UiDocumentComponent Panel, Guid DocumentId, string SheetKey, UiRenderer Renderer, UiController? Controller,
+        PreviewKey? Preview = null, Action<UiElement, Rect, Rect?>? Sink = null);
 }

@@ -74,7 +74,11 @@ public sealed partial class UiWorkspaceDocument
 
         Banners = CollectBanners();
         Diagnostics = UiDiagnosticsList.Collect(Session, Preview);
+        FrameCompleted?.Invoke();
     }
+
+    /// <summary>Raised at the end of <see cref="BeginFrame"/>, once the preview data and view are up to date.</summary>
+    public event Action? FrameCompleted;
 
     /// <summary>Selects elements, and shows them in the Inspector even when they were selected already.</summary>
     /// <param name="ids">The elements, the active one last.</param>
@@ -107,7 +111,26 @@ public sealed partial class UiWorkspaceDocument
     {
         published = [.. Session.Selection];
         republish = !IsActive;
-        if (republish || host.Selection is not { } selection)
+        if (!republish)
+        {
+            Push();
+        }
+    }
+
+    /// <summary>
+    /// Makes the document's selection the studio's now, even though another tab is active, as when an element is picked
+    /// in a viewport. Activating the document later shows it again.
+    /// </summary>
+    public void ShowSelection()
+    {
+        published = [.. Session.Selection];
+        republish = !IsActive;
+        Push();
+    }
+
+    void Push()
+    {
+        if (host.Selection is not { } selection)
         {
             return;
         }

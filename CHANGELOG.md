@@ -4,6 +4,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+- Added: Scene and Game preview of every open UI document and viewport selection of painted elements #422.
+- Fixed: reload UI panels when an image is reimported #422.
+
+- Added: UI hierarchy editing, Canvas settings, typed click events and GUID focus links #70.
+
+- Fixed: UI edit history coalescing #421.
+
 - Added: UI builder panel #70.
 - Changed: Guinevere 7.0.0.
 - Added: changes in .ui, .pss and font refresh panels #422.

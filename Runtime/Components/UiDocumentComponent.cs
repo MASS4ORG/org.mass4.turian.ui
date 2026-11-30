@@ -123,6 +123,7 @@ public class UiDocumentComponent : Component
     /// Builds the UI each frame. Invoked once per layout pass and once per render pass, so it must
     /// be idempotent (the standard immediate-mode contract). Not serialized — set it in code.
     /// </summary>
+    /// <remarks>Use <c>BlockInput()</c> on code-built overlays that should consume pointer input.</remarks>
     [JsonIgnore, Hide]
     public Action<Gui>? OnBuild { get; set; }
 

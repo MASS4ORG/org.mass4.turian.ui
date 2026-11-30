@@ -52,6 +52,66 @@ public sealed class UiDocumentPanelTests : IDisposable
         Assert.Same(one, Assert.IsType<UiElementSubject>(project.Selection.SelectedObject).Document);
     }
 
+    /// <summary>The context menu inserts an identified child and can remove it through document history.</summary>
+    [Fact]
+    public void HierarchyMenuAddsAndRemovesAnElement()
+    {
+        var (tab, document, _) = project.Open("a.ui", Document);
+        var panel = new UiHierarchyPanel(Workspace, document.Id);
+        driver.Click(panel, "treeview/row2", GMouseButton.Right);
+        driver.Click(panel, "ui/hierarchy/menu/v0/i0");
+
+        driver.Input.GetTypedCharacters().Returns("ImageButton");
+        driver.Draw(panel);
+        driver.Input.GetTypedCharacters().Returns(string.Empty);
+        driver.Input.IsKeyPressed(GKey.Enter).Returns(true);
+        driver.Draw(panel);
+        driver.Input.IsKeyPressed(GKey.Enter).Returns(false);
+        driver.Draw(panel);
+
+        var child = Assert.Single(document.Session.Tree.Elements, static row => row.LocalName == "ImageButton");
+        Assert.Equal(document.Session.Tree.Named("root"), Assert.IsType<UiSourceElement>(child.Parent).Id);
+        Assert.True(Guid.TryParse(child.Attribute("id")?.Value, out var id));
+        Assert.NotEqual(Guid.Empty, id);
+
+        driver.Click(panel, "treeview/row5", GMouseButton.Right);
+        driver.Click(panel, "ui/hierarchy/menu/v0/i3");
+        Assert.Null(document.Session.Tree.Find(child.Id));
+
+        tab.History.Undo();
+        Assert.NotNull(document.Session.Tree.Find(child.Id));
+    }
+
+    /// <summary>Dropping at the top of a row reorders siblings, and dropping at its center moves under it.</summary>
+    [Theory]
+    [InlineData(0.1f, false)]
+    [InlineData(0.5f, true)]
+    public void HierarchyDragUsesTheTargetRowZone(float fraction, bool asChild)
+    {
+        var (_, document, _) = project.Open("a.ui",
+            """
+            <UI>
+              <VisualElement name="root">
+                <VisualElement name="target" />
+                <Label name="source" />
+              </VisualElement>
+            </UI>
+            """);
+        var panel = new UiHierarchyPanel(Workspace, document.Id);
+        driver.Draw(panel);
+        driver.Draw(panel);
+        var moving = driver.Node("treeview/row3").Rect;
+        var target = driver.Node("treeview/row2").Rect;
+        driver.Drag(panel, new Vector2(moving.X + moving.W / 2, moving.Y + moving.H / 2),
+            new Vector2(target.X + target.W / 2, target.Y + target.H * fraction));
+
+        var tree = document.Session.Tree;
+        var actual = tree.Find(tree.Named("source"));
+        var expected = tree.Find(tree.Named(asChild ? "target" : "root"))!;
+        Assert.Same(expected, actual?.Parent);
+        Assert.Same(actual, expected.Elements.First());
+    }
+
     /// <summary>Each Canvas draws and changes only its own document's view, whichever document is active.</summary>
     [Fact]
     public void CanvasPanelsBindToTheirOwnDocument()
@@ -64,6 +124,7 @@ public sealed class UiDocumentPanelTests : IDisposable
         var untouched = (one.Views.View.Width, one.Views.View.Height);
 
         driver.Draw(left);
+        driver.Click(right, "turian.ui.canvas/settings");
         driver.Click(right, "ui/size");
 
         Assert.Equal((800, 600), (two.Views.View.Width, two.Views.View.Height));
@@ -113,26 +174,24 @@ public sealed class UiDocumentPanelTests : IDisposable
         Assert.Empty(document.Session.Selection);
     }
 
-    /// <summary>The toolbar changes the view, undoes, redoes and saves the panel's document.</summary>
+    /// <summary>Canvas settings change only view state and the document actions remain in Studio chrome.</summary>
     [Fact]
-    public void TheToolbarActsOnItsDocument()
+    public void CanvasSettingsLeaveDocumentActionsInStudio()
     {
-        var (tab, document, path) = project.Open("a.ui", Document);
+        var (tab, document, _) = project.Open("a.ui", Document);
         var panel = new UiCanvasPanel(Workspace, document.Id);
-        document.Session.SetAttribute(document.Session.Tree.Named("title"), "class", "x");
+        driver.Draw(panel);
+        Assert.False(driver.Shows("ui/save"));
+        Assert.False(driver.Shows("ui/undo"));
+        Assert.False(driver.Shows("ui/redo"));
+        Assert.False(driver.Shows("ui/size"));
 
-        driver.Click(panel, "ui/undo");
-        Assert.False(tab.IsDirty);
-        driver.Click(panel, "ui/redo");
-        Assert.True(tab.IsDirty);
+        driver.Click(panel, "turian.ui.canvas/settings");
         driver.Click(panel, "ui/size");
         driver.Click(panel, "ui/zoom");
         Assert.Equal((800, 600), (document.Views.View.Width, document.Views.View.Height));
         Assert.Equal(0.5f, document.Views.View.Zoom, 0.001f);
-        driver.Click(panel, "ui/save");
-
         Assert.False(tab.IsDirty);
-        Assert.Contains("class=\"x\"", File.ReadAllText(path), StringComparison.Ordinal);
     }
 
     /// <summary>The data editor opens under the preview and seeds and clears the sample data.</summary>
@@ -142,6 +201,7 @@ public sealed class UiDocumentPanelTests : IDisposable
         var (_, document, _) = project.Open("a.ui", Document.Replace("Hello", "{Title}", StringComparison.Ordinal));
         var panel = new UiCanvasPanel(Workspace, document.Id);
 
+        driver.Click(panel, "turian.ui.canvas/settings");
         driver.Click(panel, "ui/data");
         Assert.True(panel.DataOpen);
         driver.Click(panel, "ui/data/seed");
@@ -154,7 +214,12 @@ public sealed class UiDocumentPanelTests : IDisposable
         driver.Input.GetTypedCharacters().Returns(string.Empty);
         driver.Draw(panel);
         Assert.Equal("{", document.Preview.DataJson);
-        panel.ToggleData();
+        driver.Input.IsKeyDown(GKey.LeftControl).Returns(true);
+        driver.Input.IsKeyDown(GKey.LeftShift).Returns(true);
+        driver.Input.IsKeyPressed(GKey.D).Returns(true);
+        driver.Draw(panel);
+        driver.Input.IsKeyPressed(GKey.D).Returns(false);
+        driver.Draw(panel);
         Assert.False(panel.DataOpen);
     }
 

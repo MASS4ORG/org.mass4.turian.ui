@@ -280,7 +280,7 @@ public sealed partial class UiRenderer
     }
 
     string FieldId(UiElement el) =>
-        el.Name is { Length: > 0 } name ? $"UiTextField:{keyScope}{name}" : $"UiTextField:{keyScope}#{autoKey}";
+        $"UiTextField:{(identities.TryGetValue(el, out var identity) ? identity : Visit(el))}";
 
     float FontSize(Gui gui, UiElement el)
     {
@@ -383,7 +383,9 @@ public sealed partial class UiRenderer
     {
         if (ExpandInstance(instance) is { } expanded)
         {
+            RegisterPaths(expanded, $"{identities[host]}/{instance.TemplateName}");
             var outer = instanceHost;
+            var outerNavigationScope = EnterNavigationScope();
             instanceHost = (host, expanded);
             try
             {
@@ -392,6 +394,7 @@ public sealed partial class UiRenderer
             finally
             {
                 instanceHost = outer;
+                navigationScope = outerNavigationScope;
             }
         }
         else
@@ -446,6 +449,7 @@ public sealed partial class UiRenderer
         foreach (var item in items)
         {
             repeatScope.Push((repeat.ItemAlias, item));
+            var outerNavigationScope = EnterNavigationScope();
             try
             {
                 foreach (var child in el.Children)
@@ -456,6 +460,7 @@ public sealed partial class UiRenderer
             finally
             {
                 repeatScope.Pop();
+                navigationScope = outerNavigationScope;
             }
         }
     }

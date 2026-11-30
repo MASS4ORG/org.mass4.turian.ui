@@ -242,10 +242,10 @@ public sealed partial class UiRenderer
             node.ExpandWidth();
         }
 
-        var (outerScope, outerKey) = (keyScope, autoKey);
+        var outerScope = keyScope;
         keyScope = $"{context.Key}[{index}]/";
-        autoKey = 0;
         repeatScope.Push((Attr(el, "as") ?? "item", items[index]));
+        var outerNavigationScope = EnterNavigationScope();
         try
         {
             using (node.Enter())
@@ -264,7 +264,8 @@ public sealed partial class UiRenderer
         finally
         {
             repeatScope.Pop();
-            (keyScope, autoKey) = (outerScope, outerKey);
+            navigationScope = outerNavigationScope;
+            keyScope = outerScope;
         }
     }
 

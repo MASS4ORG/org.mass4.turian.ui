@@ -41,6 +41,7 @@ public sealed partial class UiBuilderSession
     UiSourceTree tree;
     List<UiNodeId> selection = [];
     string? lastKey;
+    Guid? lastStepId;
     Change? current;
     bool isReadOnly;
     UiFileText format;
@@ -188,6 +189,7 @@ public sealed partial class UiBuilderSession
         if (next.SequenceEqual(selection)) { return; }
         selection = next;
         lastKey = null;
+        lastStepId = null;
         Touch();
     }
 
@@ -195,7 +197,8 @@ public sealed partial class UiBuilderSession
     void Record(string label, string? key, Snapshot before)
     {
         var after = new Snapshot(tree, [.. selection]);
-        if (key is not null && key == lastKey && current is not null && History.CanUndo)
+        if (key is not null && key == lastKey && current is not null &&
+            lastStepId is { } stepId && History.LatestStepId == stepId)
         {
             current.After = after;
         }
@@ -204,6 +207,7 @@ public sealed partial class UiBuilderSession
             var change = new Change(before, after);
             current = change;
             History.Record(label, () => Restore(change.Before), () => Restore(change.After));
+            lastStepId = History.LatestStepId;
         }
 
         lastKey = key;
@@ -214,6 +218,7 @@ public sealed partial class UiBuilderSession
         tree = target.Tree;
         selection = [.. target.Selection.Where(id => tree.Find(id) is not null)];
         lastKey = null;
+        lastStepId = null;
         Touch();
     }
 

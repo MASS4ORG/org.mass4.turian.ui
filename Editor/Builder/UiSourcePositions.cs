@@ -1,3 +1,5 @@
+using System.Linq;
+
 namespace Turian.Editor.UI;
 
 /// <summary>
@@ -36,6 +38,28 @@ public static class UiSourcePositions
         }
 
         return index;
+    }
+
+    /// <summary>The positions the runtime would report for the given elements; unknown ids are skipped.</summary>
+    /// <param name="tree">The source tree.</param>
+    /// <param name="ids">The elements.</param>
+    public static HashSet<(int Line, int Column)> PositionsOf(UiSourceTree tree, IReadOnlyCollection<UiNodeId> ids)
+    {
+        var positions = new HashSet<(int Line, int Column)>();
+        if (ids.Count == 0)
+        {
+            return positions;
+        }
+
+        foreach (var (position, element) in Index(tree))
+        {
+            if (ids.Contains(element.Id))
+            {
+                positions.Add(position);
+            }
+        }
+
+        return positions;
     }
 
     /// <summary>The 1-based nesting depth of an element: the root is 1.</summary>

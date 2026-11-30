@@ -21,7 +21,11 @@ public sealed partial class UiRenderer
     readonly Dictionary<(string? Key, string? Source), string> preparedText = [];
     Func<string?, string?, string>? textResolver;
 
-    int autoKey;
+    readonly Dictionary<UiElement, string> identities = new(ReferenceEqualityComparer.Instance);
+    readonly Dictionary<UiElement, string> paths = new(ReferenceEqualityComparer.Instance);
+    readonly Dictionary<string, int> occurrences = new(StringComparer.Ordinal);
+    readonly HashSet<string> touched = new(StringComparer.Ordinal);
+    bool rendered;
 
     /// <summary>Prefix of element state keys; a list item sets it so its template's state is kept per item.</summary>
     string keyScope = string.Empty;
@@ -201,12 +205,19 @@ public sealed partial class UiRenderer
     public void Render(Gui gui)
     {
         ArgumentNullException.ThrowIfNull(gui);
-        autoKey = 0;
+        // The overlay reads the layout pass's nodes before invoking any renderer in the second pass.
+        PaintedNodes.Clear();
+        occurrences.Clear();
+        touched.Clear();
+        rendered = true;
         clip = null;
         cancelClaims = 0;
         navigationControls.Clear();
         collectionFocusOwners.Clear();
         navigationNames.Clear();
+        navigationIds.Clear();
+        navigationScope = string.Empty;
+        navigationScopeSequence = 0;
 
         gui.StyleSheets.Clear();
         foreach (var sheet in StyleSheets)
@@ -232,6 +243,7 @@ public sealed partial class UiRenderer
     void RenderElement(Gui gui, UiElement el)
     {
         if (el.Tag == tooltipTag || (buttons.TryGetValue(el, out var button) && !button.IsVisible)) { return; }
+        Visit(el);
         if (el.Instance is { } instance)
         {
             RenderInstance(gui, el, instance);
@@ -314,15 +326,30 @@ public sealed partial class UiRenderer
     /// </summary>
     void ReportBounds(Gui gui, UiElement el, LayoutNode node)
     {
-        if (gui.Pass != Pass.Pass2Render)
+        if (gui.Pass == Pass.Pass1Build)
         {
+            if (TrackPointerBounds
+                && (el.Tag is "Tab" or "ScrollView" or "List" or "Grid" || IsPainted(gui, el)))
+            {
+                PaintedNodes.Add(node);
+            }
             return;
         }
 
         ElementBoundsSink?.Invoke(el, node.Rect, clip);
+        var painted = PaintedBoundsSink is not null && IsPainted(gui, el);
+        if (painted)
+        {
+            PaintedBoundsSink!(el, node.Rect, clip);
+        }
+
         if (instanceHost is var (host, expanded) && ReferenceEquals(el, expanded))
         {
             ElementBoundsSink?.Invoke(host, node.Rect, clip);
+            if (painted)
+            {
+                PaintedBoundsSink!(host, node.Rect, clip);
+            }
         }
 
         if (!LayoutDiag)

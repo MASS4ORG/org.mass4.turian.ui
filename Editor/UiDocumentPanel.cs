@@ -16,6 +16,9 @@ public abstract class UiDocumentPanel(AssetWorkspace workspace, string documentI
     /// <summary>The open tabs, which save, reload and reopen the panel's document.</summary>
     protected AssetWorkspace Workspace => workspace;
 
+    /// <summary>The id of the panel’s document.</summary>
+    protected string DocumentId => documentId;
+
     /// <inheritdoc />
     public void Render(Gui gui)
     {

@@ -61,6 +61,33 @@ public sealed class UiInspectorSourceTests : IDisposable
         Assert.Equal("Hello", text.GetValue());
     }
 
+    /// <summary>Button click references use the Studio asset picker, without rewriting existing controller handlers.</summary>
+    [Theory]
+    [InlineData("Button", "")]
+    [InlineData("ImageButton", "click=\"OnStart\"")]
+    public void ClickUsesADataAssetEventReference(string tag, string attributes)
+    {
+        var (tab, document, _) = project.Open("buttons.ui", $"<UI><{tag} name=\"go\" {attributes} /></UI>");
+        Select(document, "go");
+        using var form = project.Inspect();
+        var field = Assert.IsType<ReferenceField>(ReferenceField.TryCreate(Field(form, "Click")));
+        Assert.Equal(typeof(DataAssetAsset), field.TargetType);
+        Assert.Equal(typeof(DataAssetEvent), field.DataAssetPayloadType);
+        Assert.True(field.IsEmpty);
+        Assert.False(tab.IsDirty);
+        var original = Attribute(document, "go", "click");
+        var id = Guid.NewGuid();
+
+        Assert.True(field.Set(id));
+        Assert.Equal($"asset://{id:D}", Attribute(document, "go", "click"));
+        Assert.Equal(id, field.CurrentId);
+        Assert.True(field.Clear());
+        Assert.Null(Attribute(document, "go", "click"));
+        tab.History.Undo();
+        tab.History.Undo();
+        Assert.Equal(original, Attribute(document, "go", "click"));
+    }
+
     /// <summary>Each document's selection shows while it is active, and returns when it is active again.</summary>
     [Fact]
     public void TheActiveDocumentOwnsTheSelection()

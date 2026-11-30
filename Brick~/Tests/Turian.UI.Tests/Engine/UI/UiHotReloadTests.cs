@@ -193,6 +193,51 @@ public sealed class UiHotReloadTests : IClassFixture<VulkanFixture>, IDisposable
         Assert.Equal(2, ((StatefulController)before).Frames);
     }
 
+    static string Switch(string label) =>
+        $"""<UI xmlns="{Xmlns}"><Toggle name="t" label="{label}" value="false" /></UI>""";
+
+    /// <summary>A saved reload hands the old renderer's control state to the new one, in edit mode and in Play.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReloadKeepsControlState(bool playing)
+    {
+        Assert.SkipUnless(fixture.Available, fixture.SkipReason);
+        var (id, path) = Register<UiDocumentAsset>("panel.ui", Switch("Old"));
+        using var manager = new UiManager(fixture.Vulkan) { IsPlaying = playing };
+        var (root, panel) = Scene(Panel(id));
+        Assert.NotNull(manager.RenderOverlay(root, 128, 64, 0.016f));
+        var before = RendererOf(Resolve(manager, panel));
+        var key = before.CaptureState().Keys.Single();
+        before.RestoreState(new Dictionary<string, object> { [key] = true });
+
+        Reimport(id, path, Switch("New"));
+
+        Assert.NotNull(manager.RenderOverlay(root, 128, 64, 0.016f));
+        var after = RendererOf(Resolve(manager, panel));
+        Assert.NotSame(before, after);
+        Assert.Equal(true, after.CaptureState()[key]);
+    }
+
+    /// <summary>A panel that switches to another document starts with fresh state.</summary>
+    [Fact]
+    public void OtherDocumentDoesNotInheritState()
+    {
+        Assert.SkipUnless(fixture.Available, fixture.SkipReason);
+        var (first, _) = Register<UiDocumentAsset>("a.ui", Switch("A"));
+        var (second, _) = Register<UiDocumentAsset>("b.ui", Switch("B"));
+        using var manager = new UiManager(fixture.Vulkan);
+        var (root, panel) = Scene(Panel(first));
+        Assert.NotNull(manager.RenderOverlay(root, 128, 64, 0.016f));
+        var before = RendererOf(Resolve(manager, panel));
+        before.RestoreState(new Dictionary<string, object> { [before.CaptureState().Keys.Single()] = true });
+
+        panel.Document = new AssetReference<UiDocumentAsset>(second);
+        Assert.NotNull(manager.RenderOverlay(root, 128, 64, 0.016f));
+
+        Assert.Equal(false, RendererOf(Resolve(manager, panel)).CaptureState().Values.Single());
+    }
+
     /// <summary>A save that does not parse keeps the last good panel, then the next good save replaces it.</summary>
     [Fact]
     public void BrokenSaveKeepsTheLastGoodDocument()

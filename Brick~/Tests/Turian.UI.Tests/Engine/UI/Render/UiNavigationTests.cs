@@ -79,6 +79,51 @@ public sealed class UiNavigationTests
         Assert.Equal("c", selected);
     }
 
+    /// <summary>GUID links identify the intended control even when names change or are absent.</summary>
+    [Fact]
+    public void DirectionalLinksResolveAuthoredIds()
+    {
+        var source = new BufferedInputSource();
+        var ui = new UiFrameHarness("""
+            <UI initial-focus="a"><VisualElement>
+              <Button name="a" focus-down="23cd881e-c19b-4e8a-8ac2-e21b318a00cb" />
+              <Button name="between" click="Between" />
+              <Button id="23cd881e-c19b-4e8a-8ac2-e21b318a00cb" click="Target" />
+            </VisualElement></UI>
+            """, sheet, height: 200);
+        ui.UseEngineInput(source);
+        var selected = "";
+        ui.Renderer.Handlers["Between"] = () => selected = "between";
+        ui.Renderer.Handlers["Target"] = () => selected = "target";
+        ui.Frame();
+        Press(source, ui, Key.Down);
+        Press(source, ui, Key.Enter);
+        Assert.Equal("target", selected);
+    }
+
+    /// <summary>Identical template instances keep their GUID links within the originating instance.</summary>
+    [Fact]
+    public void TemplateFocusLinksStayInTheirOwnInstance()
+    {
+        var source = new BufferedInputSource();
+        source.PushMouseMove(new Vector2(-100, -100));
+        var ui = new UiFrameHarness("""
+            <UI><Template name="Row"><VisualElement style="height: 90">
+              <Button focus-down="id:23cd881e-c19b-4e8a-8ac2-e21b318a00cb" />
+              <Button />
+              <Button id="23cd881e-c19b-4e8a-8ac2-e21b318a00cb" />
+            </VisualElement></Template><VisualElement>
+              <Instance template="Row" /><Instance template="Row" />
+            </VisualElement></UI>
+            """, sheet, height: 200);
+        ui.UseEngineInput(source);
+        ui.Frame();
+        ui.Frame();
+        Press(source, ui, Key.Down);
+        var pixels = ui.Frame();
+        Assert.True(ui.IsColor(pixels, 150, 75, 0, 255, 0));
+    }
+
     /// <summary>A gamepad operates toggles, sliders and dropdowns and can leave their directional controls.</summary>
     [Fact]
     public void GamepadOperatesBoundControlsAndDismissesDropdownBeforeDocument()

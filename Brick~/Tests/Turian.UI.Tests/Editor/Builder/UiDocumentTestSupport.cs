@@ -144,12 +144,27 @@ sealed class PanelDriver : IDisposable
     {
         gui.SetStage(Pass.Pass1Build);
         gui.BeginFrame(surface.Canvas, font, font);
-        panel.Render(gui);
+        DrawPanel(panel);
         gui.CalculateLayout();
         gui.SetStage(Pass.Pass2Render);
-        panel.Render(gui);
+        DrawPanel(panel);
         gui.Render();
         gui.EndFrame();
+    }
+
+    void DrawPanel(IPanel panel)
+    {
+        using (gui.Node().Expand().Direction(Axis.Vertical).Enter())
+        {
+            if (panel is UiCanvasPanel)
+            {
+                using (gui.Node(-1, 30).ExpandWidth().Direction(Axis.Horizontal).Enter())
+                {
+                    panel.RenderHeader(gui, new(UiCanvasPanel.PanelId, "Canvas", default, true, null!));
+                }
+            }
+            panel.Render(gui);
+        }
     }
 
     public IEnumerable<LayoutNode> Nodes() => Walk(gui.RootNode!);
@@ -161,26 +176,43 @@ sealed class PanelDriver : IDisposable
 
     public bool Shows(string id) => Nodes().Any(node => node.Id.EndsWith(id, StringComparison.Ordinal));
 
-    public void Click(IPanel panel, Vector2 position)
+    public void Click(IPanel panel, Vector2 position, GMouseButton button = GMouseButton.Left)
     {
         Input.MousePosition.Returns(position);
         Draw(panel);
-        Input.IsMouseButtonPressed(GMouseButton.Left).Returns(true);
-        Input.IsMouseButtonDown(GMouseButton.Left).Returns(true);
+        Input.IsMouseButtonPressed(button).Returns(true);
+        Input.IsMouseButtonDown(button).Returns(true);
         Draw(panel);
-        Input.IsMouseButtonPressed(GMouseButton.Left).Returns(false);
-        Input.IsMouseButtonDown(GMouseButton.Left).Returns(false);
+        Input.IsMouseButtonPressed(button).Returns(false);
+        Input.IsMouseButtonDown(button).Returns(false);
         Draw(panel);
         Input.MousePosition.Returns(new Vector2(-1));
         Draw(panel);
     }
 
     /// <summary>Clicks the middle of a drawn node.</summary>
-    public void Click(IPanel panel, string id)
+    public void Click(IPanel panel, string id, GMouseButton button = GMouseButton.Left)
     {
         Draw(panel);
         var rect = Node(id).Rect;
-        Click(panel, new Vector2(rect.X + rect.W / 2, rect.Y + rect.H / 2));
+        Click(panel, new Vector2(rect.X + rect.W / 2, rect.Y + rect.H / 2), button);
+    }
+
+    /// <summary>Drags between two positions without a click at the destination.</summary>
+    public void Drag(IPanel panel, Vector2 from, Vector2 to)
+    {
+        Input.MousePosition.Returns(from);
+        Draw(panel);
+        Input.IsMouseButtonPressed(GMouseButton.Left).Returns(true);
+        Input.IsMouseButtonDown(GMouseButton.Left).Returns(true);
+        Draw(panel);
+        Input.IsMouseButtonPressed(GMouseButton.Left).Returns(false);
+        Input.MousePosition.Returns(to);
+        Draw(panel);
+        Draw(panel);
+        Input.IsMouseButtonDown(GMouseButton.Left).Returns(false);
+        Draw(panel);
+        Draw(panel);
     }
 
     /// <inheritdoc />

@@ -4,16 +4,16 @@ using System.Threading;
 namespace Turian.Engine.UI;
 
 /// <summary>
-/// Keeps parsed documents, style sheets and fonts current when their source is saved and imported again. The asset
-/// caches are process-wide, so one subscription per database serves every <see cref="UiManager"/>, whether it draws
-/// the edited scene or a Play Mode copy of it.
+/// Keeps parsed documents, style sheets and fonts current when their source is saved and imported again, and makes
+/// panels decode their images again when a texture is. The asset caches are process-wide, so one subscription per
+/// database serves every <see cref="UiManager"/>, whether it draws the edited scene or a Play Mode copy of it.
 /// </summary>
 static class UiHotReload
 {
     static readonly ConditionalWeakTable<AssetDatabase, object> Watched = new();
     static int revision;
 
-    /// <summary>Changes whenever a cached document, style sheet or font was replaced by a fresher one.</summary>
+    /// <summary>Changes whenever a cached document, style sheet or font was replaced, or a texture was imported again.</summary>
     public static int Revision => Volatile.Read(ref revision);
 
     /// <summary>Starts following <paramref name="database"/>'s reimports; later calls for the same database do nothing.</summary>
@@ -54,6 +54,7 @@ static class UiHotReload
                 new UiStyleSheetAsset { Id = id, RelativePath = path }.Reload(database),
             var type when type == typeof(UiFontAsset).FullName =>
                 new UiFontAsset { Id = id, RelativePath = path }.Reload(database),
+            var type when type == typeof(TextureAsset).FullName => true,
             _ => false,
         };
         if (reloaded)

@@ -7,7 +7,7 @@ namespace Turian.Editor.UI;
 /// <param name="workspace">The open tabs.</param>
 /// <param name="documentId">The id of the panel's document.</param>
 public sealed partial class UiCanvasPanel(AssetWorkspace workspace, string documentId)
-    : UiDocumentPanel(workspace, documentId)
+    : UiDocumentPanel(workspace, documentId), IPanel
 {
     /// <summary>The panel's id in the dock layout.</summary>
     public const string PanelId = "turian.ui.canvas";
@@ -25,7 +25,6 @@ public sealed partial class UiCanvasPanel(AssetWorkspace workspace, string docum
     {
         using (gui.Node().Expand().Direction(Axis.Vertical).Gap(UiBuilderStyle.Gap).Padding(UiBuilderStyle.Gap).Enter())
         {
-            Toolbar(gui, open);
             Banners(gui, tab, open);
             Diagnostics(gui, open);
             Canvas(gui, open);
@@ -37,8 +36,6 @@ public sealed partial class UiCanvasPanel(AssetWorkspace workspace, string docum
         using (gui.Node(-1, -1, "ui/canvas").Expand().Direction(Axis.Vertical).Gap(Theme.Scale(Theme.Spacing)).Enter())
         {
             var preview = open.Preview;
-            var stale = preview.IsStale ? " (last valid render)" : string.Empty;
-            UiBuilderStyle.Header(gui, $"Preview {preview.Width}x{preview.Height}{stale}", "canvas/title");
             using (gui.Node(-1, -1, "ui/canvas/area").Expand().AlignContentX(0.5f).AlignContentY(0.5f).Enter())
             {
                 if (gui.Pass == Pass.Pass2Render)

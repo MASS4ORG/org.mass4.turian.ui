@@ -35,6 +35,7 @@ public sealed partial class UiBuilderSession
         IsSourceMissing = false;
         LastError = null;
         lastKey = null;
+        lastStepId = null;
         Touch();
         return UiSaveResult.Saved;
     }
@@ -180,6 +181,7 @@ public sealed partial class UiBuilderSession
         History.Clear();
         current = null;
         lastKey = null;
+        lastStepId = null;
         selection = [.. selection.Where(id => tree.Find(id) is not null)];
         ConflictReason = null;
         IsSourceMissing = false;

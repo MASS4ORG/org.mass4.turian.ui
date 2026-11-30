@@ -26,6 +26,43 @@ public sealed class UiBuilderSessionTests
         Assert.False(session.Redo());
     }
 
+    /// <summary>An intervening scene edit separates consecutive UI edits in shared history.</summary>
+    [Fact]
+    public void InterveningSceneEdit_SeparatesUiEditsInHistory()
+    {
+        using var directory = new BuilderTempDirectory();
+        var history = new DocumentHistory();
+        var session = UiBuilderSession.Open(directory.Write("screen.ui", Source), history);
+        var a = session.Tree.Named("a");
+        Assert.True(session.SetAttribute(a, "text", "t1"));
+        Assert.True(session.SetAttribute(a, "text", "t2"));
+        var firstSource = session.Source;
+        var scene = 1;
+        history.Record("Scene", () => scene = 0, () => scene = 1);
+        Assert.True(session.SetAttribute(a, "text", "t3"));
+        var lastSource = session.Source;
+
+        history.Undo();
+        Assert.Equal(firstSource, session.Source);
+        Assert.Equal(1, scene);
+        history.Undo();
+        Assert.Equal(firstSource, session.Source);
+        Assert.Equal(0, scene);
+        history.Undo();
+        Assert.Equal(Source, session.Source);
+        Assert.False(history.CanUndo);
+
+        history.Redo();
+        Assert.Equal(firstSource, session.Source);
+        Assert.Equal(0, scene);
+        history.Redo();
+        Assert.Equal(firstSource, session.Source);
+        Assert.Equal(1, scene);
+        history.Redo();
+        Assert.Equal(lastSource, session.Source);
+        Assert.False(history.CanRedo);
+    }
+
     /// <summary>Another attribute, a selection change or an undo starts a new undo step.</summary>
     [Fact]
     public void DifferentTargetsSelectionsAndUndoBreakCoalescing()

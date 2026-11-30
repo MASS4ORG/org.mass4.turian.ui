@@ -49,6 +49,12 @@ public sealed class UiLivePlugin : ILivePlugin
         contributions.Add(services.GetRequiredService<AssetCreationCatalog>().Add(new UiAssetCreation()).Dispose);
         contributions.Add(services.GetRequiredService<WorkspaceDocumentKindRegistry>()
             .Add(new UiDocumentKind(host)).Dispose);
+        var publisher = new UiViewportPreviewPublisher(workspace);
+        contributions.Add(publisher.Dispose);
+        if (services.GetService<ViewportPickerCatalog>() is { } pickers)
+        {
+            contributions.Add(pickers.Add(new UiViewportPicker(workspace, host.Selection, publisher)).Dispose);
+        }
     }
 
     // Withdraws the newest contribution first.

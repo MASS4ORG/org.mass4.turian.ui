@@ -163,8 +163,17 @@ public sealed partial class UiRenderer
         return gui.ResolveStyle(el.Tag, el.Classes, el.Name, state: visualState).Get(name) ?? string.Empty;
     }
 
-    string StateKey(UiElement el, string kind) =>
-        el.Name is { Length: > 0 } name ? $"{keyScope}{name}:{kind}" : $"{keyScope}#{autoKey++}:{kind}";
+    string StateKey(UiElement el, string kind)
+    {
+        if (!identities.TryGetValue(el, out var identity))
+        {
+            identity = Visit(el);
+        }
+
+        var key = $"{identity}|{el.Tag}:{kind}";
+        touched.Add(key);
+        return key;
+    }
 
     static Insets? ParseInsets(string? text)
     {

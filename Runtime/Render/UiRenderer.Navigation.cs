@@ -2,7 +2,10 @@ namespace Turian.Engine.UI;
 
 public sealed partial class UiRenderer
 {
-    readonly List<(UiElement Element, string Id)> navigationControls = [];
+    readonly List<(UiElement Element, string Id, string Scope)> navigationControls = [];
+    readonly Dictionary<(string Scope, Guid Id), string> navigationIds = [];
+    string navigationScope = string.Empty;
+    int navigationScopeSequence;
     readonly HashSet<string> collectionFocusOwners = new(StringComparer.Ordinal);
     readonly Dictionary<string, string> navigationNames = new(StringComparer.Ordinal);
     static readonly (FocusDirection Direction, string Attribute)[] directionAttributes =
@@ -20,7 +23,11 @@ public sealed partial class UiRenderer
         }
         var enabled = IsEnabled(el) && focusable;
         gui.RegisterFocusable(enabled, enabled, claimsArrowKeys: claimsArrowKeys);
-        navigationControls.Add((el, gui.CurrentNode.Id));
+        navigationControls.Add((el, gui.CurrentNode.Id, navigationScope));
+        if (el.AuthoredId is { } authoredId)
+        {
+            navigationIds[(navigationScope, authoredId)] = gui.CurrentNode.Id;
+        }
         if (el.Name is { Length: > 0 } name)
         {
             navigationNames[name] = gui.CurrentNode.Id;
@@ -44,12 +51,12 @@ public sealed partial class UiRenderer
 
     void FinishNavigation(Gui gui)
     {
-        foreach (var (element, id) in navigationControls)
+        foreach (var (element, id, scope) in navigationControls)
         {
-            gui.Focus.SetNavigationLinks(id, FocusTarget(element, "focus-next"), FocusTarget(element, "focus-previous"));
+            gui.Focus.SetNavigationLinks(id, FocusTarget(element, "focus-next", scope), FocusTarget(element, "focus-previous", scope));
             foreach (var (direction, attribute) in directionAttributes)
             {
-                gui.Focus.SetDirectionalNeighbor(id, direction, FocusTarget(element, attribute));
+                gui.Focus.SetDirectionalNeighbor(id, direction, FocusTarget(element, attribute, scope));
             }
             NavigateExplicitTab(gui, element, id);
         }
@@ -105,8 +112,30 @@ public sealed partial class UiRenderer
         }
     }
 
-    string? FocusTarget(UiElement el, string attribute) =>
-        Attr(el, attribute) is { } name ? navigationNames.GetValueOrDefault(name.TrimStart('#')) : null;
+    string? FocusTarget(UiElement el, string attribute, string scope)
+    {
+        if (Attr(el, attribute) is not { } value) { return null; }
+        value = value.TrimStart('#');
+        if (!value.StartsWith("id:", StringComparison.Ordinal) && navigationNames.TryGetValue(value, out var named))
+        {
+            return named;
+        }
+        var identity = value.StartsWith("id:", StringComparison.Ordinal) ? value[3..] : value;
+        if (!Guid.TryParse(identity, out var id)) { return null; }
+        while (true)
+        {
+            if (navigationIds.TryGetValue((scope, id), out var target)) { return target; }
+            if (scope.Length == 0) { return null; }
+            scope = scope[..scope.LastIndexOf('/')];
+        }
+    }
+
+    string EnterNavigationScope()
+    {
+        var outer = navigationScope;
+        navigationScope += "/" + navigationScopeSequence++;
+        return outer;
+    }
 
     void ExitSlider(Gui gui, bool vertical)
     {

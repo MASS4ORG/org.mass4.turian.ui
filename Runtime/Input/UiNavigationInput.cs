@@ -130,17 +130,19 @@ public sealed class UiNavigationInput : IUiFrameInput, ISemanticInputCapability
     /// <inheritdoc/>
     public float CanvasScale { get => pointer.CanvasScale; set => pointer.CanvasScale = value; }
 
-    /// <inheritdoc/>
-    public Vector2 MousePosition => pointer.MousePosition;
+    internal bool PointerOccluded { get; set; }
 
     /// <inheritdoc/>
-    public Vector2 MouseDelta => pointer.MouseDelta;
+    public Vector2 MousePosition => PointerOccluded ? new Vector2(-1e9f, -1e9f) : pointer.MousePosition;
 
     /// <inheritdoc/>
-    public Vector2 PrevMousePosition => pointer.PrevMousePosition;
+    public Vector2 MouseDelta => PointerOccluded ? Vector2.Zero : pointer.MouseDelta;
 
     /// <inheritdoc/>
-    public float MouseWheelDelta => pointer.MouseWheelDelta;
+    public Vector2 PrevMousePosition => PointerOccluded ? MousePosition : pointer.PrevMousePosition;
+
+    /// <inheritdoc/>
+    public float MouseWheelDelta => PointerOccluded ? 0f : pointer.MouseWheelDelta;
 
     /// <inheritdoc/>
     public bool IsAnyKeyDown => pointer.IsAnyKeyDown;
@@ -162,7 +164,7 @@ public sealed class UiNavigationInput : IUiFrameInput, ISemanticInputCapability
     public bool IsMouseButtonDown(MouseButton button) => pointer.IsMouseButtonDown(button);
 
     /// <inheritdoc/>
-    public bool IsMouseButtonPressed(MouseButton button) => pointer.IsMouseButtonPressed(button);
+    public bool IsMouseButtonPressed(MouseButton button) => !PointerOccluded && pointer.IsMouseButtonPressed(button);
 
     /// <inheritdoc/>
     public bool IsMouseButtonUp(MouseButton button) => pointer.IsMouseButtonUp(button);

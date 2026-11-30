@@ -13,6 +13,11 @@ public sealed class UiElement
     /// <summary>The <c>name</c> attribute — the element's id within the document, or <c>null</c>.</summary>
     public string? Name { get; init; }
 
+    /// <summary>The authored GUID used to reference this source element, when present and valid.</summary>
+    [JsonIgnore]
+    public Guid? AuthoredId => Attributes.TryGetValue("id", out var value) && Guid.TryParse(value, out var id)
+        && id != Guid.Empty ? id : null;
+
     /// <summary>Style classes from the <c>class</c> attribute.</summary>
     public List<string> Classes { get; init; } = [];
 

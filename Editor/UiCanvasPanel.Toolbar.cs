@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Numerics;
 using Gaya.Sdk;
 
 namespace Turian.Editor.UI;
@@ -7,33 +8,64 @@ public sealed partial class UiCanvasPanel
 {
     bool diagnosticsOpen;
 
-    void Toolbar(Gui gui, UiWorkspaceDocument open)
+    bool settingsOpen;
+    Vector2 settingsPosition;
+
+    /// <inheritdoc />
+    public void RenderHeader(Gui gui, PanelHeaderContext context)
     {
-        var session = open.Session;
-        var canEdit = !open.IsReadOnly;
-        var view = open.Views.View;
-        using (gui.Node(-1, UiBuilderStyle.Row).ExpandWidth().Direction(Axis.Horizontal)
-                   .Gap(UiBuilderStyle.Gap).Enter())
+        using (gui.Node(Theme.Scale(Theme.HeaderHeight), -1, $"{context.PanelId}/settings")
+                   .ExpandHeight().AlignContentX(0.5f).AlignContentY(0.5f).Enter())
         {
-            Tool(gui, open, open.IsDirty ? "Save *" : "Save", "save", 52f, () => SaveDocument(open),
-                canEdit && open.IsDirty);
-            Tool(gui, open, "Undo", "undo", 48f, () => session.Undo(), canEdit && session.CanUndo);
-            Tool(gui, open, "Redo", "redo", 48f, () => session.Redo(), canEdit && session.CanRedo);
-            Tool(gui, open, $"{view.Width}x{view.Height}", "size", 84f, () => NextSize(open),
-                tooltip: "Preview size; click for the next one");
-            Tool(gui, open, UiViewSizes.ZoomLabel(view.Zoom), "zoom", 52f, () => NextZoom(open),
-                tooltip: "Canvas zoom; click for the next step");
-            Tool(gui, open, "Data", "data", 48f, ToggleData, engaged: DataOpen,
-                tooltip: "Sample data the preview binds, kept in your workspace state and never in the document");
-            UiBuilderStyle.Text(gui, Path.GetFileName(session.Path!), "file", Theme.InkDim);
+            var interactable = gui.GetInteractable();
+            var hot = interactable.OnHover();
+            if (gui.Pass == Pass.Pass2Render && hot)
+            {
+                gui.DrawBackgroundRect(Theme.Hover);
+            }
+
+            gui.DrawText("…", Theme.Scale(11f), hot || settingsOpen ? Theme.Ink : Theme.InkDim);
+            if (gui.Pass == Pass.Pass2Render && interactable.OnClick())
+            {
+                var anchor = gui.CurrentNode.Rect;
+                var width = Theme.Scale(220f);
+                var height = Theme.Scale(120f);
+                var screen = gui.RootNode!.Rect;
+                settingsPosition = new Vector2(
+                    Math.Clamp(anchor.X, screen.X, Math.Max(screen.X, screen.X + screen.W - width)),
+                    Math.Clamp(anchor.Y + anchor.H, screen.Y, Math.Max(screen.Y, screen.Y + screen.H - height)));
+                settingsOpen = true;
+            }
+        }
+
+        if (Workspace.Find(DocumentId)?.Document is UiWorkspaceDocument open && !open.IsDisposed)
+        {
+            if (context.IsFocused && gui.Pass == Pass.Pass2Render && PreviewDataShortcut(gui.Input))
+            {
+                open.Defer(ToggleData);
+            }
+
+            gui.Popup(ref settingsOpen, () => Settings(gui, open), title: "Canvas", position: settingsPosition)
+                .Width(Theme.Scale(220f)).Height(Theme.Scale(120f));
         }
     }
 
-    // A toolbar button: its action runs at the start of the next frame, so both passes see one document.
-    static void Tool(Gui gui, UiWorkspaceDocument open, string label, string id, float width, Action action,
-        bool enabled = true, bool engaged = false, string? tooltip = null)
+    void Settings(Gui gui, UiWorkspaceDocument open)
     {
-        if (UiBuilderStyle.Button(gui, label, id, Theme.Scale(width), enabled, engaged, tooltip))
+        var view = open.Views.View;
+        Tool(gui, open, $"Resolution: {view.Width}x{view.Height}", "size", 190f, () => NextSize(open));
+        Tool(gui, open, $"Zoom: {UiViewSizes.ZoomLabel(view.Zoom)}", "zoom", 190f, () => NextZoom(open));
+        Tool(gui, open, DataOpen ? "Hide Data (Ctrl+Shift+D)" : "Show Data (Ctrl+Shift+D)",
+            "data", 190f, () =>
+            {
+                ToggleData();
+                settingsOpen = false;
+            });
+    }
+
+    static void Tool(Gui gui, UiWorkspaceDocument open, string label, string id, float width, Action action)
+    {
+        if (UiBuilderStyle.Button(gui, label, id, Theme.Scale(width)))
         {
             open.Defer(action);
         }
@@ -58,6 +90,11 @@ public sealed partial class UiCanvasPanel
     }
 
     internal void ToggleData() => DataOpen = !DataOpen;
+
+    static bool PreviewDataShortcut(IInputHandler input) => input.IsKeyPressed(KeyboardKey.D)
+        && (input.IsKeyDown(KeyboardKey.LeftControl) || input.IsKeyDown(KeyboardKey.RightControl))
+        && (input.IsKeyDown(KeyboardKey.LeftShift) || input.IsKeyDown(KeyboardKey.RightShift))
+        && !input.IsKeyDown(KeyboardKey.LeftAlt) && !input.IsKeyDown(KeyboardKey.RightAlt);
 
     void Banners(Gui gui, AssetWrapper tab, UiWorkspaceDocument open)
     {
