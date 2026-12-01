@@ -14,6 +14,6 @@ permissions:
 
 jobs:
   prepare:
-    uses: MASS4ORG/brick-workflows/.github/workflows/prepare-release.yml@67b4f3a651834a77b9ccecf5efcb2c159709590b
+    uses: MASS4ORG/brick-workflows/.github/workflows/prepare-release.yml@v2
     with:
       dry-run: ${{ inputs.dry-run }}

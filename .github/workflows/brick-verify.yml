@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   brick:
-    uses: MASS4ORG/brick-workflows/.github/workflows/verify.yml@67b4f3a651834a77b9ccecf5efcb2c159709590b
+    uses: MASS4ORG/brick-workflows/.github/workflows/verify.yml@v2
     with:
       source-test-dependency: '{"repository":"MASS4ORG/org.mass4.turian.ddd","ref":"v1.0.0","path":"org.mass4.turian.ddd"}'
       source-tests: Brick~/Tests/Turian.UI.Tests/Turian.UI.Tests.csproj
