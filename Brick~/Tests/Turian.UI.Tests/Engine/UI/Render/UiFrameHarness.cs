@@ -24,8 +24,14 @@ sealed class UiFrameHarness
 
     /// <summary>Parses <paramref name="ui"/> and applies <paramref name="sheet"/> (PSS) when given.</summary>
     public UiFrameHarness(string ui, string? sheet = null, int width = 200, int height = 120)
+        : this(UiXmlParser.Parse(ui), sheet, width, height)
     {
-        Renderer = new UiRenderer(UiXmlParser.Parse(ui));
+    }
+
+    /// <summary>Renders an already parsed document, for a test that keeps it to check it is left alone.</summary>
+    public UiFrameHarness(UiDocument document, string? sheet = null, int width = 200, int height = 120)
+    {
+        Renderer = new UiRenderer(document);
         if (sheet is not null)
         {
             Renderer.StyleSheets.Add(StyleSheet.Parse(sheet));

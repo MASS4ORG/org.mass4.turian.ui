@@ -59,7 +59,12 @@ public sealed class UiDocumentPanelTests : IDisposable
         var (tab, document, _) = project.Open("a.ui", Document);
         var panel = new UiHierarchyPanel(Workspace, document.Id);
         driver.Click(panel, "treeview/row2", GMouseButton.Right);
-        driver.Click(panel, "ui/hierarchy/menu/v0/i0");
+        driver.Draw(panel);
+        var addChild = driver.Node("ui/hierarchy/menu/v0/i0").Rect;
+        driver.Input.MousePosition.Returns(new Vector2(addChild.X + addChild.W / 2, addChild.Y + addChild.H / 2));
+        driver.Draw(panel);
+        driver.Draw(panel);
+        driver.Click(panel, $"ui/hierarchy/menu/Add child/v1/i{UiHierarchyModel.AddChildGroups().Count + 1}");
 
         driver.Input.GetTypedCharacters().Returns("ImageButton");
         driver.Draw(panel);

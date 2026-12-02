@@ -16,8 +16,8 @@
 
     <ItemGroup>
         <!-- Exactly the versions package.json pins: the prebuilt assemblies must reference what games restore. -->
-        <PackageReference Include="MASS4.Guinevere" Version="[7.0.0]" Condition="'$(GuinevereLocalPath)' == ''" />
-        <PackageReference Include="MASS4.Guinevere.Styling" Version="[7.0.0]" Condition="'$(GuinevereLocalPath)' == ''"/>
+        <PackageReference Include="MASS4.Guinevere" Version="[7.1.0]" Condition="'$(GuinevereLocalPath)' == ''" />
+        <PackageReference Include="MASS4.Guinevere.Styling" Version="[7.1.0]" Condition="'$(GuinevereLocalPath)' == ''"/>
     </ItemGroup>
 
     <ItemGroup>

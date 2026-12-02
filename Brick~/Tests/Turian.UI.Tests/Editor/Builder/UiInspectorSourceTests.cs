@@ -4,6 +4,7 @@ using MASS4.Attributes;
 namespace Turian.Tests;
 
 /// <summary>Selected UI elements in the studio's Inspector: publishing the selection and editing through it.</summary>
+[Collection(SerialTests.Name)]
 public sealed class UiInspectorSourceTests : IDisposable
 {
     readonly UiDocumentProject project = new();

@@ -41,6 +41,26 @@ public sealed class UiHierarchyModel
         return parsed;
     }
 
+    /// <summary>The widgets the "Add child" menu offers, grouped by category, from the loaded assemblies.</summary>
+    /// <returns>Categories in name order with the default one last, each with its tags in order.</returns>
+    public static IReadOnlyList<(string Category, IReadOnlyList<string> Tags)> AddChildGroups() =>
+        [.. UiWidgetCatalog.Widgets.GroupBy(static widget => widget.Category, StringComparer.Ordinal)
+            .OrderBy(static group => group.Key == UiWidgetCatalog.DefaultCategory).ThenBy(static group => group.Key, StringComparer.Ordinal)
+            .Select(static group => (group.Key, (IReadOnlyList<string>)[.. group.Select(static widget => widget.Tag)]))];
+
+    /// <summary>Appends an element with a fresh <c>id</c> as the last child of another.</summary>
+    /// <param name="session">The document.</param>
+    /// <param name="parent">The element to add to.</param>
+    /// <param name="tag">The tag of the new element.</param>
+    public static void AddChild(UiBuilderSession session, UiNodeId parent, string tag)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        if (session.Tree.Find(parent) is { } element)
+        {
+            session.InsertElement(parent, element.Elements.Count(), tag, [("id", Guid.NewGuid().ToString("D"))]);
+        }
+    }
+
     /// <summary>The text of a row: the tag, then <c>#name</c> and <c>.class</c> when present.</summary>
     /// <param name="element">The element.</param>
     public static string Label(UiSourceElement element)

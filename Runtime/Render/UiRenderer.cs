@@ -83,15 +83,15 @@ public sealed partial class UiRenderer
     public void InvalidateText() => preparedText.Clear();
 
     /// <summary>Prepares the document's current text before the rendering passes.</summary>
-    public void PrepareText() => PrepareElement(document.Root);
+    public void PrepareText() => PrepareElement(document.Root, UiWidgetCatalog.Acquire());
 
-    void PrepareElement(UiElement element)
+    void PrepareElement(UiElement element, UiWidgetSet widgets)
     {
         if (element.Instance is { } instance)
         {
             if (ExpandInstance(instance) is { } expanded)
             {
-                PrepareElement(expanded);
+                PrepareElement(expanded, widgets);
             }
             return;
         }
@@ -107,23 +107,44 @@ public sealed partial class UiRenderer
                 repeatScope.Push((repeat.ItemAlias, item));
                 try
                 {
-                    foreach (var child in element.Children) { PrepareElement(child); }
+                    foreach (var child in element.Children) { PrepareElement(child, widgets); }
                 }
                 finally { repeatScope.Pop(); }
             }
             return;
         }
 
-        var bound = element.AttributeBindings.FirstOrDefault(static b => b.TargetAttribute is "text");
-        var source = bound is not null
-            ? ResolveBinding(bound.Expression)?.ToString() ?? string.Empty
-            : Attr(element, "text") ?? element.Text;
-        PrepareValue(Attr(element, "text-key"), source);
-        foreach (var attribute in new[] { "label", "placeholder", "header" })
+        foreach (var attribute in TextAttributes(element, widgets))
         {
-            PrepareValue(Attr(element, $"{attribute}-key"), Attr(element, attribute));
+            PrepareValue(Attr(element, $"{attribute}-key"), TextSource(element, attribute));
         }
-        foreach (var child in element.Children) { PrepareElement(child); }
+        foreach (var child in element.Children) { PrepareElement(child, widgets); }
+    }
+
+    /// <summary>
+    /// The attributes of an element that hold player-facing text: every <c>[UiText]</c> property of its widget, the
+    /// <c>text</c> of any element (an option has no widget) and the <c>header</c> a <c>Tab</c> shows.
+    /// </summary>
+    static IEnumerable<string> TextAttributes(UiElement element, UiWidgetSet widgets)
+    {
+        yield return "text";
+        if (element.Tag == "Tab")
+        {
+            yield return "header";
+        }
+
+        if (widgets.Find(element.Tag) is not { } info)
+        {
+            yield break;
+        }
+
+        foreach (var property in info.Properties)
+        {
+            if (property.IsText && property.Attribute != "text")
+            {
+                yield return property.Attribute;
+            }
+        }
     }
 
     void PrepareValue(string? key, string? source)
@@ -225,7 +246,16 @@ public sealed partial class UiRenderer
             gui.StyleSheets.Add(sheet);
         }
 
-        RenderElement(gui, document.Root);
+        BeginWidgets();
+        try
+        {
+            RenderElement(gui, document.Root);
+        }
+        finally
+        {
+            EndWidgets();
+        }
+
         FinishNavigation(gui);
         if (gui.Pass == Pass.Pass2Render && focusExit is { } direction)
         {
@@ -240,7 +270,7 @@ public sealed partial class UiRenderer
     /// </summary>
     FocusDirection? focusExit;
 
-    void RenderElement(Gui gui, UiElement el)
+    internal void RenderElement(Gui gui, UiElement el)
     {
         if (el.Tag == tooltipTag || (buttons.TryGetValue(el, out var button) && !button.IsVisible)) { return; }
         Visit(el);
@@ -259,63 +289,6 @@ public sealed partial class UiRenderer
         RenderWithTooltip(gui, el);
     }
 
-    void RenderWidget(Gui gui, UiElement el)
-    {
-        switch (el.Tag)
-        {
-            case "Label": RenderLabel(gui, el); break;
-            case "Button": RenderButton(gui, el); break;
-            case "Image": RenderImage(gui, el); break;
-            default: RenderInput(gui, el); break;
-        }
-    }
-
-    void RenderInput(Gui gui, UiElement el)
-    {
-        switch (el.Tag)
-        {
-            case "ImageButton": RenderImageButton(gui, el); break;
-            case "TextField": RenderTextField(gui, el); break;
-            case "Toggle": RenderToggle(gui, el); break;
-            case "Slider": RenderSlider(gui, el); break;
-            case "Dropdown": RenderDropdown(gui, el); break;
-            case "EnumDropdown": RenderEnumDropdown(gui, el); break;
-            default: RenderLayout(gui, el); break;
-        }
-    }
-
-    void RenderLayout(Gui gui, UiElement el)
-    {
-        switch (el.Tag)
-        {
-            case "ScrollView": RenderScrollView(gui, el); break;
-            case "Tabs": RenderTabs(gui, el); break;
-            case "ProgressBar": RenderProgressBar(gui, el); break;
-            case "List": RenderList(gui, el); break;
-            case "Grid": RenderGrid(gui, el); break;
-            case "Window": RenderWindow(gui, el); break;
-            default: RenderContainer(gui, el); break;
-        }
-    }
-
-    // ── containers ────────────────────────────────────────────────────────────
-
-    void RenderContainer(Gui gui, UiElement el)
-    {
-        var node = gui.StyledNode(el.Tag, el.Classes, el.Name);
-        UiStyleApplier.Apply(node, el.InlineStyle);
-        using (node.Enter())
-        {
-            ReportBounds(gui, el, node);
-            DrawBackground(gui, el);
-            RegisterNavigation(gui, el, defaultFocusable: false);
-            foreach (var child in el.Children)
-            {
-                RenderElement(gui, child);
-            }
-        }
-    }
-
     // Diagnostic: TURIAN_UI_LAYOUT=1 logs each container's computed rect in the render pass, so a
     // "UI zoomed then vanished" report can be traced to the actual coordinates.
     static bool LayoutDiag => Environment.GetEnvironmentVariable("TURIAN_UI_LAYOUT") == "1";
@@ -324,12 +297,12 @@ public sealed partial class UiRenderer
     /// Tells <see cref="ElementBoundsSink"/> where an element was laid out and, when enabled, logs the rect. Only the
     /// render pass has final rects.
     /// </summary>
-    void ReportBounds(Gui gui, UiElement el, LayoutNode node)
+    internal void ReportBounds(Gui gui, UiElement el, LayoutNode node, UiWidget? widget = null,
+        bool tracksPointer = false)
     {
         if (gui.Pass == Pass.Pass1Build)
         {
-            if (TrackPointerBounds
-                && (el.Tag is "Tab" or "ScrollView" or "List" or "Grid" || IsPainted(gui, el)))
+            if (TrackPointerBounds && (tracksPointer || widget?.TracksPointer == true || IsPainted(gui, el, widget)))
             {
                 PaintedNodes.Add(node);
             }
@@ -337,7 +310,7 @@ public sealed partial class UiRenderer
         }
 
         ElementBoundsSink?.Invoke(el, node.Rect, clip);
-        var painted = PaintedBoundsSink is not null && IsPainted(gui, el);
+        var painted = PaintedBoundsSink is not null && IsPainted(gui, el, widget);
         if (painted)
         {
             PaintedBoundsSink!(el, node.Rect, clip);
@@ -365,31 +338,11 @@ public sealed partial class UiRenderer
             id, cls, r.X, r.Y, r.W, r.H, gui.ScreenRect.W, gui.ScreenRect.H);
     }
 
-    void RenderScrollView(Gui gui, UiElement el)
-    {
-        var node = gui.StyledNode(el.Tag, el.Classes, el.Name);
-        UiStyleApplier.Apply(node, el.InlineStyle);
-        using (node.Enter())
-        {
-            ReportBounds(gui, el, node);
-            gui.ScrollY();
-            gui.ClipContent();
-            DrawBackground(gui, el);
-            var outer = EnterClip(gui, node);
-            foreach (var child in el.Children)
-            {
-                RenderElement(gui, child);
-            }
-
-            clip = outer;
-        }
-    }
-
     /// <summary>The rect the clipping containers around the element being rendered leave visible, or null.</summary>
     Rect? clip;
 
     /// <summary>Limits what a clipping container's children show to its rect; pass the result to restore it.</summary>
-    Rect? EnterClip(Gui gui, LayoutNode node)
+    internal Rect? EnterClip(Gui gui, LayoutNode node)
     {
         var outer = clip;
         if (gui.Pass == Pass.Pass2Render)
@@ -409,103 +362,15 @@ public sealed partial class UiRenderer
         return new Rect(x, y, Math.Max(0, right - x), Math.Max(0, bottom - y));
     }
 
-    /// <summary>
-    /// A header strip of <c>Tab</c> elements over the active tab's children. The selected header
-    /// carries a <c>selected</c> class, so a sheet styles the two states with
-    /// <c>Tab</c> and <c>Tab.selected</c>.
-    /// </summary>
-    void RenderTabs(Gui gui, UiElement el)
-    {
-        var key = StateKey(el, "tab");
-        var active = state.TryGetValue(key, out var v) && v is int i ? i : 0;
-
-        var tabs = el.Children.Where(static child => child.Tag == "Tab").ToList();
-        if (tabs.Count == 0)
-        {
-            return;
-        }
-
-        active = Math.Clamp(ActiveTabOverride?.Invoke(el) ?? active, 0, tabs.Count - 1);
-        int next;
-
-        var node = gui.StyledNode(el.Tag, el.Classes, el.Name);
-        ApplyAttributeSize(node, el);
-        UiStyleApplier.Apply(node, el.InlineStyle);
-
-        using (node.Enter())
-        {
-            ReportBounds(gui, el, node);
-            DrawBackground(gui, el);
-            gui.RegisterFocusable(canReceiveFocus: false, isInteractable: false);
-
-            next = RenderTabStrip(gui, el, tabs, active);
-
-            foreach (var child in tabs[active].Children)
-            {
-                RenderElement(gui, child);
-            }
-        }
-
-        if (next != active)
-        {
-            Fire(el, "changed");
-        }
-
-        state[key] = next;
-    }
-
-    int RenderTabStrip(Gui gui, UiElement el, List<UiElement> tabs, int active)
-    {
-        var next = active;
-        using (gui.StyledNode("TabStrip", el.Classes).Direction(Axis.Horizontal).Enter())
-        {
-            gui.RegisterFocusable(canReceiveFocus: false, isInteractable: false);
-            for (var t = 0; t < tabs.Count; t++)
-            {
-                if (RenderTabHeader(gui, tabs[t], t, t == active))
-                {
-                    next = t;
-                }
-            }
-        }
-
-        if (gui.Pass == Pass.Pass2Render && gui.HasFocusWithin())
-        {
-            if (gui.IsSemanticActionPressed(SemanticAction.PreviousTab))
-            {
-                next = (active + tabs.Count - 1) % tabs.Count;
-            }
-            else if (gui.IsSemanticActionPressed(SemanticAction.NextTab))
-            {
-                next = (active + 1) % tabs.Count;
-            }
-        }
-
-        return next;
-    }
-
-    bool RenderTabHeader(Gui gui, UiElement tab, int index, bool selected)
-    {
-        var classes = WithClass(tab.Classes, "selected", selected);
-        var node = gui.StyledNode(tab.Tag, classes, tab.Name);
-        ApplyAttributeSize(node, tab);
-        UiStyleApplier.Apply(node, tab.InlineStyle);
-
-        using (node.Enter())
-        {
-            ReportBounds(gui, tab, node);
-            var clicked = Activate(gui, tab);
-            DrawLabel(gui, tab, ResolveTextAttribute(tab, "header") ?? $"Tab {index + 1}");
-            return clicked;
-        }
-    }
+    /// <summary>Puts back the clip <see cref="EnterClip"/> returned, once a clipping container's children are drawn.</summary>
+    internal void RestoreClip(Rect? outer) => clip = outer;
 
     /// <summary>
     /// Honours <c>width</c> / <c>height</c> written as attributes rather than as style declarations,
     /// which is how a control tag in a <c>.ui</c> document is normally sized. An inline style still
     /// wins, because <see cref="UiStyleApplier"/> runs after this.
     /// </summary>
-    static void ApplyAttributeSize(LayoutNode node, UiElement el)
+    internal static void ApplyAttributeSize(LayoutNode node, UiElement el)
     {
         if (UiValue.TryLength(Attr(el, "width"), out var w, out _) && w > 0f)
         {
@@ -517,21 +382,5 @@ public sealed partial class UiRenderer
             node.Height(h);
         }
     }
-
-    /// <summary>The element's classes plus a state class, so a sheet can target the state.</summary>
-    static IReadOnlyList<string> WithClass(IReadOnlyList<string> classes, string name, bool present)
-    {
-        if (!present)
-        {
-            return classes;
-        }
-
-        var combined = new List<string>(classes.Count + 1);
-        combined.AddRange(classes);
-        combined.Add(name);
-        return combined;
-    }
-
-    // ── leaves ───────────────────────────────────────────────────────────────
 
 }

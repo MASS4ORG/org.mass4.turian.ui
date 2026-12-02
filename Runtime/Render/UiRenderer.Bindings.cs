@@ -2,7 +2,7 @@ namespace Turian.Engine.UI;
 
 public sealed partial class UiRenderer
 {
-    void DrawBackground(Gui gui, UiElement el)
+    internal void DrawBackground(Gui gui, UiElement el)
     {
         if (!UiValue.TryColor(BackgroundValue(el), out var color))
         {
@@ -38,15 +38,30 @@ public sealed partial class UiRenderer
         return bg;
     }
 
-    string? ResolveText(UiElement el)
-    {
-        var bound = el.AttributeBindings.FirstOrDefault(static b => b.TargetAttribute is "text");
-        var source = bound is not null
-            ? ResolveBinding(bound.Expression)?.ToString() ?? string.Empty
-            : Attr(el, "text") ?? el.Text;
+    internal string? ResolveText(UiElement el) => PreparedValue(Attr(el, "text-key"), TextSource(el, "text"));
 
-        var key = Attr(el, "text-key");
-        return PreparedValue(key, source);
+    /// <summary>
+    /// The text an attribute holds before localization: its bound value, else its literal; the <c>text</c> attribute
+    /// falls back to the element's inner text.
+    /// </summary>
+    string? TextSource(UiElement el, string attribute)
+    {
+        var bound = el.AttributeBindings.FirstOrDefault(b => b.TargetAttribute == attribute);
+        return bound is not null
+            ? ResolveBinding(bound.Expression)?.ToString() ?? string.Empty
+            : Attr(el, attribute) ?? (attribute == "text" ? el.Text : null);
+    }
+
+    /// <summary>
+    /// The localized value of a <c>[UiText]</c> attribute, or null when the element has none: the text is looked up by
+    /// the <c>&lt;attribute&gt;-key</c> attribute, else by itself. The <c>text</c> attribute may be key-only.
+    /// </summary>
+    internal string? LocalizedText(UiElement el, string attribute)
+    {
+        var source = TextSource(el, attribute);
+        return source is null && attribute != "text"
+            ? null
+            : PreparedValue(Attr(el, $"{attribute}-key"), source);
     }
 
     /// <summary>
@@ -54,7 +69,7 @@ public sealed partial class UiRenderer
     /// <c>header</c>: an explicit <c>&lt;attribute&gt;-key</c> when one is named, otherwise the
     /// attribute's own text as its key.
     /// </summary>
-    string? ResolveTextAttribute(UiElement el, string attribute)
+    internal string? ResolveTextAttribute(UiElement el, string attribute)
     {
         var source = Attr(el, attribute);
         if (source is null)
@@ -67,7 +82,7 @@ public sealed partial class UiRenderer
     }
 
     /// <summary>The bound value for <paramref name="attribute"/> on <paramref name="el"/>, or <c>null</c> if unbound.</summary>
-    (bool Bound, object? Value) BoundValue(UiElement el, string attribute)
+    internal (bool Bound, object? Value) BoundValue(UiElement el, string attribute)
     {
         var b = el.AttributeBindings.FirstOrDefault(x => x.TargetAttribute == attribute);
         return b is null ? (false, null) : (true, ResolveBinding(b.Expression));
@@ -80,7 +95,7 @@ public sealed partial class UiRenderer
         return converter is null ? value : converter.Convert(value);
     }
 
-    void WriteBinding(UiElement el, string attribute, object? value)
+    internal void WriteBinding(UiElement el, string attribute, object? value)
     {
         var b = el.AttributeBindings.FirstOrDefault(x => x.TargetAttribute == attribute);
         if (b is null || b.Expression.Mode != BindingMode.TwoWay)
@@ -113,26 +128,36 @@ public sealed partial class UiRenderer
         return DataResolver?.Invoke(path);
     }
 
-    SKImage? ResolveImage(UiElement el, string attribute)
+    internal SKImage? ResolveImage(UiElement el, string attribute)
     {
         var src = Attr(el, attribute)
                   ?? (el.InlineStyle.TryGetValue(attribute, out var s) ? s : null);
         return string.IsNullOrEmpty(src) ? null : ImageResolver?.Invoke(src);
     }
 
-    void Fire(UiElement el, string eventName)
+    /// <summary>
+    /// Runs the handler wired to an event. An event the widget declares that the parser does not read as an event
+    /// attribute stays a plain attribute, so <paramref name="declared"/> looks the handler up there.
+    /// </summary>
+    internal void Fire(UiElement el, string eventName, bool declared = false)
     {
         if (eventName == "click" && buttons.TryGetValue(el, out var button)) { button.Click(); return; }
-        if (el.Events.TryGetValue(eventName, out var identity) && AssetId(identity, out var id))
+        var target = el.Events.GetValueOrDefault(eventName) ?? (declared ? Attr(el, eventName) : null);
+        if (target is null) { return; }
+        if (AssetId(target, out var id))
         {
             if (dataAssets.GetValueOrDefault(id) is DataAssetEvent channel) { channel.Raise(); }
             return;
         }
-        if (el.Events.TryGetValue(eventName, out var method) && Handlers.TryGetValue(method, out var action))
+        if (Handlers.TryGetValue(target, out var action))
         {
             action();
         }
     }
+
+    /// <summary>A number a binding produced (numbers or numeric text), or null when it is not one.</summary>
+    internal static float? ToNumber(object? value) =>
+        UiAttributeValue.TryConvert(value, typeof(float?), out var number) ? (float?)number : null;
 
     static string? Attr(UiElement el, string name) =>
         el.Attributes.TryGetValue(name, out var v) ? v : null;
@@ -143,7 +168,7 @@ public sealed partial class UiRenderer
     /// resolve for the element's type / classes / id. Containers get this through
     /// <c>gui.StyledNode</c>; leaves (text, buttons, fields) have no node and read it here.
     /// </summary>
-    string Style(Gui gui, UiElement el, string name)
+    internal string Style(Gui gui, UiElement el, string name)
     {
         if (el.InlineStyle.TryGetValue(name, out var inline))
         {
@@ -163,7 +188,7 @@ public sealed partial class UiRenderer
         return gui.ResolveStyle(el.Tag, el.Classes, el.Name, state: visualState).Get(name) ?? string.Empty;
     }
 
-    string StateKey(UiElement el, string kind)
+    internal string StateKey(UiElement el, string kind)
     {
         if (!identities.TryGetValue(el, out var identity))
         {
@@ -173,25 +198,5 @@ public sealed partial class UiRenderer
         var key = $"{identity}|{el.Tag}:{kind}";
         touched.Add(key);
         return key;
-    }
-
-    static Insets? ParseInsets(string? text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return null;
-        }
-
-        var n = text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(static p => UiValue.TryFloat(p, out var f) ? f : 0f)
-            .ToArray();
-
-        return n.Length switch
-        {
-            1 => new Insets(n[0]),
-            2 => new Insets(n[0], n[1]),
-            4 => new Insets(n[0], n[1], n[2], n[3]),
-            _ => null,
-        };
     }
 }

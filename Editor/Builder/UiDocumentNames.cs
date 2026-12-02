@@ -57,10 +57,13 @@ public static class UiDiagnosticsList
         var lines = session.Diagnostics
             .Select(static d => new UiDiagnosticLine(UiPreviewSeverity.Error, d.ToString()))
             .ToList();
+        var hasSyntaxErrors = lines.Count > 0;
+        lines.AddRange(session.Warnings
+            .Select(static d => new UiDiagnosticLine(UiPreviewSeverity.Warning, d.ToString())));
         foreach (var diagnostic in preview?.Diagnostics ?? [])
         {
             // The runtime parser fails on the same malformed XML the source tree already pointed at.
-            if (diagnostic.Severity == UiPreviewSeverity.Error && diagnostic.Line > 0 && lines.Count > 0)
+            if (diagnostic.Severity == UiPreviewSeverity.Error && diagnostic.Line > 0 && hasSyntaxErrors)
             {
                 continue;
             }

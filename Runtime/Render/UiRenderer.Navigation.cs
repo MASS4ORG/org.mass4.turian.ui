@@ -6,7 +6,6 @@ public sealed partial class UiRenderer
     readonly Dictionary<(string Scope, Guid Id), string> navigationIds = [];
     string navigationScope = string.Empty;
     int navigationScopeSequence;
-    readonly HashSet<string> collectionFocusOwners = new(StringComparer.Ordinal);
     readonly Dictionary<string, string> navigationNames = new(StringComparer.Ordinal);
     static readonly (FocusDirection Direction, string Attribute)[] directionAttributes =
     [
@@ -14,7 +13,7 @@ public sealed partial class UiRenderer
         (FocusDirection.Up, "focus-up"), (FocusDirection.Down, "focus-down")
     ];
 
-    void RegisterNavigation(Gui gui, UiElement el, bool defaultFocusable = true, bool claimsArrowKeys = false)
+    internal void RegisterNavigation(Gui gui, UiElement el, bool defaultFocusable = true, bool claimsArrowKeys = false)
     {
         var focusable = UiValue.TryBool(Attr(el, "focusable"), out var value) ? value : defaultFocusable;
         if (!focusable && !defaultFocusable)
@@ -34,7 +33,7 @@ public sealed partial class UiRenderer
         }
     }
 
-    bool Activate(Gui gui, UiElement el)
+    internal bool Activate(Gui gui, UiElement el)
     {
         RegisterNavigation(gui, el);
         if (gui.Pass != Pass.Pass2Render || !IsEnabled(el))
@@ -137,37 +136,9 @@ public sealed partial class UiRenderer
         return outer;
     }
 
-    void ExitSlider(Gui gui, bool vertical)
-    {
-        if (!gui.HasFocus())
-        {
-            return;
-        }
-        var previous = vertical ? FocusDirection.Left : FocusDirection.Up;
-        var next = vertical ? FocusDirection.Right : FocusDirection.Down;
-        if (gui.IsNavigationPressed(previous))
-        {
-            focusExit = previous;
-        }
-        else if (gui.IsNavigationPressed(next))
-        {
-            focusExit = next;
-        }
-    }
+    /// <summary>Queues a focus move out of a control, applied after the frame's controls have registered.</summary>
+    internal void LeaveFocus(FocusDirection direction) => focusExit = direction;
 
-    void ExitDropdown(Gui gui)
-    {
-        if (!gui.HasFocus())
-        {
-            return;
-        }
-        if (gui.IsNavigationPressed(FocusDirection.Left))
-        {
-            focusExit = FocusDirection.Previous;
-        }
-        else if (gui.IsNavigationPressed(FocusDirection.Right))
-        {
-            focusExit = FocusDirection.Next;
-        }
-    }
+    /// <summary>Marks Cancel as taken by a control this pass.</summary>
+    internal void ClaimCancel() => cancelClaims++;
 }

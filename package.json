@@ -12,14 +12,14 @@
     "org.mass4.turian.ddd": "^1.0.0"
   },
   "nuget": {
-    "MASS4.Guinevere": "7.0.0",
-    "MASS4.Guinevere.Styling": "7.0.0",
-    "SkiaSharp": "4.157.0",
-    "SkiaSharp.NativeAssets.Linux": "4.157.0",
-    "SkiaSharp.NativeAssets.macOS": "4.157.0",
-    "SkiaSharp.NativeAssets.Win32": "4.157.0",
-    "SkiaSharp.Views.Desktop.Common": "4.157.0",
-    "SkiaSharp.Vulkan.SharpVk": "4.157.0",
+    "MASS4.Guinevere": "7.1.0",
+    "MASS4.Guinevere.Styling": "7.1.0",
+    "SkiaSharp": "4.158.0",
+    "SkiaSharp.NativeAssets.Linux": "4.158.0",
+    "SkiaSharp.NativeAssets.macOS": "4.158.0",
+    "SkiaSharp.NativeAssets.Win32": "4.158.0",
+    "SkiaSharp.Views.Desktop.Common": "4.158.0",
+    "SkiaSharp.Vulkan.SharpVk": "4.158.0",
     "JetBrains.Annotations": "2026.2.0"
   },
   "roles": {

@@ -12,6 +12,7 @@ public sealed class UiElementSubject : IInspectorSubject
         Document = document;
         Id = id;
         shape = Shape();
+        FollowCatalog();
     }
 
     /// <summary>The document the element belongs to, whose session takes the edits.</summary>
@@ -46,6 +47,27 @@ public sealed class UiElementSubject : IInspectorSubject
         }
     }
 
+    // A code reload changes which widgets and properties exist, so the Inspector describes the element again. The
+    // catalog may raise this on any thread and outlives documents, so it only reaches the subject weakly and lets go
+    // once the subject is collected or its document is closed.
+    void FollowCatalog()
+    {
+        var weak = new WeakReference<UiElementSubject>(this);
+        Action? handler = null;
+        handler = () =>
+        {
+            if (weak.TryGetTarget(out var target) && !target.Document.IsDisposed)
+            {
+                target.Invalidated?.Invoke();
+            }
+            else
+            {
+                UiWidgetCatalog.Changed -= handler;
+            }
+        };
+        UiWidgetCatalog.Changed += handler;
+    }
+
     string Shape()
     {
         var session = Document.Session;
@@ -54,7 +76,7 @@ public sealed class UiElementSubject : IInspectorSubject
             return string.Empty;
         }
 
-        var names = UiInspectorModel.Fields(session.Tree, element).Select(static field => field.Name);
-        return $"{UiHierarchyModel.Label(element)}|{session.IsReadOnly}|{string.Join(' ', names)}";
+        var rows = UiInspectorModel.Rows(session.Tree, element).Select(static row => $"{row.Kind}:{row.Field.Name}");
+        return $"{UiHierarchyModel.Label(element)}|{session.IsReadOnly}|{string.Join(' ', rows)}";
     }
 }

@@ -27,7 +27,7 @@ public readonly record struct UiInspectorField(string Name, string Value, UiFiel
 /// Describes selected UI elements to the studio's Inspector and holds the rules that turn an edit there into a session
 /// edit. Each commit is one session edit, so typing in a field coalesces into a single undo step.
 /// </summary>
-public sealed class UiInspectorModel : IInspectorSource
+public sealed partial class UiInspectorModel : IInspectorSource
 {
     static readonly string[] Standard = ["name", "class", "text"];
 
@@ -44,16 +44,12 @@ public sealed class UiInspectorModel : IInspectorSource
 
         var session = subject.Document.Session;
         var element = session.Tree.Find(subject.Id)!;
-        var fields = Fields(session.Tree, element).ToList();
-        var hasClick = element.LocalName is "Button" or "ImageButton";
-        if (hasClick && !fields.Any(static field => IsClick(field.Name)))
+        var properties = Rows(session.Tree, element).Select(row => row.Kind switch
         {
-            fields.Add(Attribute(element, "click"));
-        }
-
-        var properties = fields.Select(field => hasClick && IsClick(field.Name)
-            ? ClickProperty(subject, field.Name)
-            : Property(subject, field)).ToList();
+            UiInspectorRowKind.Typed => TypedProperty(subject, row.Property!),
+            UiInspectorRowKind.Event => EventProperty(subject, row.Field.Name),
+            _ => Property(subject, row.Field),
+        }).ToList();
         if (session.IsReadOnly)
         {
             return new InspectorSchema(UiHierarchyModel.Label(element), properties);
@@ -72,7 +68,7 @@ public sealed class UiInspectorModel : IInspectorSource
         ]);
     }
 
-    /// <summary>Rows for an element: name, class and text first, then its other attributes in source order.</summary>
+    /// <summary>Source rows for an element: name, class and text first, then its other attributes in source order.</summary>
     /// <param name="tree">The tree the element belongs to.</param>
     /// <param name="element">The element.</param>
     public static IReadOnlyList<UiInspectorField> Fields(UiSourceTree tree, UiSourceElement element)
@@ -169,48 +165,6 @@ public sealed class UiInspectorModel : IInspectorSource
             IsSet = () => Current().Removable,
             Reset = described.Kind == UiFieldKind.Attribute ? () => Remove(session, subject.Id, Current()) : null,
             Attributes = name == "text" ? [new TextAreaAttribute(1, 6)] : [],
-        };
-    }
-
-    static bool IsClick(string name) => string.Equals(name, "click", StringComparison.OrdinalIgnoreCase);
-
-    static InspectorProperty ClickProperty(UiElementSubject subject, string name)
-    {
-        const string assetPrefix = "asset://";
-        var session = subject.Document.Session;
-        UiInspectorField Current() => session.Tree.Find(subject.Id) is { } element
-            ? Attribute(element, name)
-            : new UiInspectorField(name, string.Empty, UiFieldKind.Attribute, false);
-
-        DataAssetReference<DataAssetEvent> Reference()
-        {
-            var text = Current().Value;
-            return text.StartsWith(assetPrefix, StringComparison.Ordinal)
-                   && Guid.TryParse(text.AsSpan(assetPrefix.Length), out var id)
-                ? new DataAssetReference<DataAssetEvent>(id)
-                : new DataAssetReference<DataAssetEvent>();
-        }
-
-        var authored = Current();
-        return new InspectorProperty("click", "Click", typeof(DataAssetReference<DataAssetEvent>),
-            Reference, value =>
-            {
-                if (value is DataAssetReference<DataAssetEvent> { IsEmpty: false } reference)
-                {
-                    Commit(session, subject.Id, Current(), $"{assetPrefix}{reference.AssetId:D}");
-                }
-                else
-                {
-                    Remove(session, subject.Id, Current());
-                }
-            })
-        {
-            IsReadOnly = session.IsReadOnly,
-            IsSet = () => Current().Exists,
-            Reset = () => Remove(session, subject.Id, Current()),
-            Tooltip = authored.Value.Length > 0 && Reference().IsEmpty
-                ? $"Current controller handler: {authored.Value}. Pick an event asset to replace it."
-                : "The DataAsset event raised when the button is activated.",
         };
     }
 

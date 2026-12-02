@@ -11,15 +11,12 @@ public sealed partial class UiRenderer
     internal List<LayoutNode> PaintedNodes { get; } = [];
     internal bool TrackPointerBounds { get; set; }
 
-    bool IsPainted(Gui gui, UiElement el)
+    /// <summary>The widget decides when it knows; otherwise a visible background or border makes the element painted.</summary>
+    bool IsPainted(Gui gui, UiElement el, UiWidget? widget)
     {
-        switch (el.Tag)
+        if (widget?.Paints is { } decided)
         {
-            case "Label":
-                return !string.IsNullOrEmpty(ResolveText(el));
-            case "Button" or "Image" or "ImageButton" or "TextField" or "Toggle" or "Slider" or "Dropdown"
-                or "EnumDropdown" or "ProgressBar" or "Window":
-                return true;
+            return decided;
         }
 
         if (UiValue.TryColor(BackgroundValue(el) ?? Style(gui, el, "background-color"), out var background)

@@ -11,9 +11,9 @@
 
     <ItemGroup>
         <ProjectReference Include="$(TurianDir)Gaya/Gaya.Sdk/Gaya.Sdk.csproj"/>
-        <PackageReference Include="MASS4.Guinevere.Excalibur" Version="[7.0.0]"/>
-        <PackageReference Include="MASS4.Guinevere" Version="[7.0.0]"/>
-        <PackageReference Include="MASS4.Guinevere.Styling" Version="[7.0.0]"/>
+        <PackageReference Include="MASS4.Guinevere.Excalibur" Version="[7.1.0]"/>
+        <PackageReference Include="MASS4.Guinevere" Version="[7.1.0]"/>
+        <PackageReference Include="MASS4.Guinevere.Styling" Version="[7.1.0]"/>
         <ProjectReference Include="$(TurianDir)Turian/Editor/Core/Turian.Editor.Core.csproj"/>
         <ProjectReference Include="../Turian.Engine.UI/Turian.Engine.UI.csproj"/>
     </ItemGroup>

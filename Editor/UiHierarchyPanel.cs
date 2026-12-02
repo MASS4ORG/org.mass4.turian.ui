@@ -44,13 +44,7 @@ public sealed class UiHierarchyPanel(AssetWorkspace workspace, string documentId
                 {
                     if (UiXmlText.IsName(elementName) && !open.Session.IsReadOnly)
                     {
-                        var root = open.Session.Tree.Root;
-                        var parent = menuTarget ?? root?.Elements.FirstOrDefault(IsVisual)?.Id ?? root?.Id;
-                        if (parent is { } parentId)
-                        {
-                            var name = elementName;
-                            open.Defer(() => AddElement(open.Session, parentId, name));
-                        }
+                        AddTag(open, elementName);
                     }
                     adding = false;
                 }
@@ -116,11 +110,26 @@ public sealed class UiHierarchyPanel(AssetWorkspace workspace, string documentId
 
             gui.ContextMenu(ref menuOpen, menu =>
             {
-                menu.Item(Content.Text(() => "Add child"), () =>
+                menu.Submenu(Content.Text(() => "Add child"), tags =>
                 {
-                    focusPick = null;
-                    adding = true;
-                    elementName = string.Empty;
+                    foreach (var (category, names) in UiHierarchyModel.AddChildGroups())
+                    {
+                        tags.Submenu(Content.Text(() => category), group =>
+                        {
+                            foreach (var tag in names)
+                            {
+                                group.Item(Content.Text(() => tag), () => AddTag(open, tag));
+                            }
+                        });
+                    }
+
+                    tags.Separator();
+                    tags.Item(Content.Text(() => "Other tag…"), () =>
+                    {
+                        focusPick = null;
+                        adding = true;
+                        elementName = string.Empty;
+                    });
                 }, enabled: !open.Session.IsReadOnly);
                 menu.Submenu(Content.Text(() => "Set focus"), directions =>
                 {
@@ -157,11 +166,13 @@ public sealed class UiHierarchyPanel(AssetWorkspace workspace, string documentId
     static bool CanRemove(UiSourceTree tree, UiNodeId id) => tree.Find(id) is { Parent: UiSourceElement parent } element
         && (parent != tree.Root || !IsVisual(element) || parent.Elements.Any(other => other != element && IsVisual(other)));
 
-    static void AddElement(UiBuilderSession session, UiNodeId parent, string name)
+    // Adds to the right-clicked element, or else to the first visual top-level element.
+    void AddTag(UiWorkspaceDocument open, string tag)
     {
-        if (session.Tree.Find(parent) is { } element)
+        var root = open.Session.Tree.Root;
+        if ((menuTarget ?? root?.Elements.FirstOrDefault(IsVisual)?.Id ?? root?.Id) is { } parent)
         {
-            session.InsertElement(parent, element.Elements.Count(), name, [("id", Guid.NewGuid().ToString("D"))]);
+            open.Defer(() => UiHierarchyModel.AddChild(open.Session, parent, tag));
         }
     }
 

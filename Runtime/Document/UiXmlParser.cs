@@ -14,6 +14,10 @@ public static class UiXmlParser
         "click", "value-changed", "changed", "submit", "activated", "selection-changed", "close", "cancel",
     };
 
+    /// <summary>Whether <paramref name="name"/> is an attribute the parser reads as an event handler.</summary>
+    /// <param name="name">The attribute name.</param>
+    internal static bool IsEventAttribute(string name) => EventAttributes.Contains(name);
+
     /// <summary>Parses <paramref name="xml"/> into a document.</summary>
     /// <param name="xml">The <c>.ui</c> document text.</param>
     /// <param name="sourcePath">Optional path recorded on the document for diagnostics.</param>
