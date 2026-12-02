@@ -7,6 +7,8 @@ public sealed class UiWidgetCatalogTests
     [
         "VisualElement", "Label", "Button", "Image", "ImageButton", "TextField", "Toggle", "Slider", "Dropdown",
         "EnumDropdown", "ScrollView", "Tabs", "ProgressBar", "List", "Grid", "Window",
+        "Popup", "ModalPopup", "Dialog", "DialogButton", "Flyout", "ContextMenu", "MenuItem", "MenuSeparator", "Menu",
+        "MenuBar", "Toast",
     ];
 
     /// <summary>Every built-in is a widget of this assembly, found by tag.</summary>

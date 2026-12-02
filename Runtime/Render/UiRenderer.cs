@@ -57,7 +57,10 @@ public sealed partial class UiRenderer
     /// </summary>
     public Func<UiElement, int?>? ActiveTabOverride { get; set; }
 
-    /// <summary>Opens a <c>Window</c> that is closed, whatever its <c>open</c> says, or null to keep it. Null by default.</summary>
+    /// <summary>
+    /// Opens a window, popup, dialog, menu or toast presenter that is closed, whatever its <c>open</c> says, or null to
+    /// keep it. Null by default.
+    /// </summary>
     public Func<UiElement, bool>? WindowOpenOverride { get; set; }
 
     /// <summary>Resolves a binding path to a value. Set directly, or via <see cref="Bind"/>.</summary>
@@ -309,6 +312,17 @@ public sealed partial class UiRenderer
             return;
         }
 
+        RecordAnchor(el, node);
+        ReportToSinks(gui, el, node, widget);
+        if (LayoutDiag)
+        {
+            LogLayout(gui, el, node);
+        }
+    }
+
+    /// <summary>Hands the element's rect to the bounds sinks, for its instance host too.</summary>
+    void ReportToSinks(Gui gui, UiElement el, LayoutNode node, UiWidget? widget)
+    {
         ElementBoundsSink?.Invoke(el, node.Rect, clip);
         var painted = PaintedBoundsSink is not null && IsPainted(gui, el, widget);
         if (painted)
@@ -324,12 +338,10 @@ public sealed partial class UiRenderer
                 PaintedBoundsSink!(host, node.Rect, clip);
             }
         }
+    }
 
-        if (!LayoutDiag)
-        {
-            return;
-        }
-
+    static void LogLayout(Gui gui, UiElement el, LayoutNode node)
+    {
         var r = node.Rect;
         var id = el.Name is { Length: > 0 } n ? $"#{n}" : el.Tag;
         var cls = el.Classes.Count > 0 ? "." + string.Join('.', el.Classes) : string.Empty;

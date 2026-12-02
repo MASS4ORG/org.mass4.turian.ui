@@ -10,6 +10,42 @@ public sealed partial class UiWidgetContext
     /// <summary>Whether a tool forces the window open (<c>UiRenderer.WindowOpenOverride</c>).</summary>
     internal bool WindowOpenForced => renderer.WindowOpenOverride?.Invoke(Element) == true;
 
+    /// <summary>Whether a tool forces another element, such as a menu of a bar, open.</summary>
+    internal bool IsForcedOpen(UiElement el) => renderer.WindowOpenOverride?.Invoke(el) == true;
+
+    /// <summary>The menu items being collected, or null when no menu host is rendering its children.</summary>
+    internal UiMenuCollector? MenuCollector
+    {
+        get => renderer.MenuCollector;
+        set => renderer.MenuCollector = value;
+    }
+
+    /// <summary>The dialog whose buttons are rendering, or null.</summary>
+    internal UiDialogScope? DialogScope
+    {
+        get => renderer.DialogScope;
+        set => renderer.DialogScope = value;
+    }
+
+    /// <summary>Where the element a <c>name</c> or <c>id:guid</c> reference names was last laid out, or null while unknown.</summary>
+    internal Rect? AnchorRect(string? reference) => renderer.AnchorRect(reference);
+
+    /// <summary>Whether a <c>name</c> or <c>id:guid</c> reference names an element of the document.</summary>
+    internal bool AnchorResolves(string? reference) => renderer.AnchorResolves(reference);
+
+    /// <summary>Lets the host's pointer tracking treat a node as covered.</summary>
+    internal void TrackPointer(LayoutNode node) => renderer.TrackPointer(Gui, node);
+
+    /// <summary>The effective value of a style property of another element or part.</summary>
+    internal string Style(UiElement el, string property) => renderer.Style(Gui, el, property);
+
+    /// <summary>The effective numeric style property of another element or part.</summary>
+    internal float StyleFloat(UiElement el, string property, float fallback) =>
+        renderer.StyleFloat(Gui, el, property, fallback);
+
+    /// <summary>The font size of another element or part.</summary>
+    internal float FontSize(UiElement el) => renderer.FontSize(Gui, el);
+
     /// <summary>Windows from bottom to top; a raised window moves to the end.</summary>
     internal List<WindowBehavior> WindowOrder => renderer.WindowOrder;
 

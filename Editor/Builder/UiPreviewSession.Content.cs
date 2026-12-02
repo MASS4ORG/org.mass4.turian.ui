@@ -4,6 +4,12 @@ namespace Turian.Editor.UI;
 
 public sealed partial class UiPreviewSession
 {
+    /// <summary>The elements that hide their content until they are open, which a reveal opens in the preview.</summary>
+    static readonly HashSet<string> openableTags = new(StringComparer.Ordinal)
+    {
+        "Window", "Popup", "ModalPopup", "Dialog", "Flyout", "ContextMenu", "Menu", "Toast",
+    };
+
     readonly Dictionary<UiNodeId, int> shownTabs = [];
     readonly HashSet<UiNodeId> openedWindows = [];
     string dataJson = string.Empty;
@@ -51,7 +57,8 @@ public sealed partial class UiPreviewSession
 
     /// <summary>
     /// Shows the content around an element the document does not draw right now, in the preview only: the owning
-    /// <c>Tab</c> becomes the shown page of its <c>Tabs</c>, and a closed <c>Window</c> opens. The source is never
+    /// <c>Tab</c> becomes the shown page of its <c>Tabs</c>, and a closed <c>Window</c>, <c>Popup</c>, <c>ModalPopup</c>,
+    /// <c>Dialog</c>, <c>Flyout</c>, <c>ContextMenu</c>, <c>Menu</c> of a menu bar or <c>Toast</c> opens. The source is never
     /// touched, and the choices last until the preview is disposed.
     /// </summary>
     /// <param name="id">The element to show.</param>
@@ -66,17 +73,7 @@ public sealed partial class UiPreviewSession
         var changed = false;
         for (UiSourceNode? node = element; node is UiSourceElement current; node = node.Parent)
         {
-            if (current.LocalName == "Window")
-            {
-                changed |= openedWindows.Add(current.Id);
-            }
-
-            if (current is { LocalName: "Tab", Parent: UiSourceElement { LocalName: "Tabs" } tabs })
-            {
-                var page = tabs.Elements.Where(static e => e.LocalName == "Tab").ToList().IndexOf(current);
-                changed |= !shownTabs.TryGetValue(tabs.Id, out var shown) || shown != page;
-                shownTabs[tabs.Id] = page;
-            }
+            changed |= OpenOverlay(current) | ShowTab(current);
         }
 
         if (changed)
@@ -84,6 +81,23 @@ public sealed partial class UiPreviewSession
             revision++;
         }
 
+        return changed;
+    }
+
+    /// <summary>Opens the element when it is one that hides its content until open; returns whether that changed.</summary>
+    bool OpenOverlay(UiSourceElement element) => openableTags.Contains(element.LocalName) && openedWindows.Add(element.Id);
+
+    /// <summary>Shows the page of the <c>Tabs</c> that owns a <c>Tab</c>; returns whether that changed the page.</summary>
+    bool ShowTab(UiSourceElement element)
+    {
+        if (element is not { LocalName: "Tab", Parent: UiSourceElement { LocalName: "Tabs" } tabs })
+        {
+            return false;
+        }
+
+        var page = tabs.Elements.Where(static e => e.LocalName == "Tab").ToList().IndexOf(element);
+        var changed = !shownTabs.TryGetValue(tabs.Id, out var shown) || shown != page;
+        shownTabs[tabs.Id] = page;
         return changed;
     }
 

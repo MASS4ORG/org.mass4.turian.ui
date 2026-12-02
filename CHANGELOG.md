@@ -4,6 +4,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+- Added: popup, dialog, menu and toast widgets #426.
 - Added: public widget contract #423.
 
 ## [2.3.0] - 2026-12-01
