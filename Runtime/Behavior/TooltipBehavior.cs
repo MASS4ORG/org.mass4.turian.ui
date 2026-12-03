@@ -10,6 +10,8 @@ namespace Turian.Engine.UI;
 /// </remarks>
 sealed class TooltipBehavior
 {
+    bool pointerSeen;
+
     /// <summary>When the owner started being hovered or focused, or <c>null</c> while it is neither.</summary>
     public float? EngagedSince { get; set; }
 
@@ -47,11 +49,20 @@ sealed class TooltipBehavior
     }
 
     /// <summary>Records the owner's rect and whether the pointer or focus engages it, for the next frame.</summary>
-    public void Track(Gui gui, LayoutNode owner, float delay)
+    /// <param name="gui">The GUI rendering the owner.</param>
+    /// <param name="owner">The owner's laid-out node.</param>
+    /// <param name="delay">Seconds of engagement before the tooltip shows.</param>
+    /// <param name="focusCounts">
+    /// Whether focus engages. False while the focus is one the document gave itself, until the pointer has been over
+    /// the owner.
+    /// </param>
+    public void Track(Gui gui, LayoutNode owner, float delay, bool focusCounts)
     {
         var rect = owner.LocalToScreen(owner.Rect);
         Anchor = rect;
-        if (!rect.Contains(gui.Input.MousePosition) && !gui.HasFocusWithin(owner.Id))
+        var hovered = rect.Contains(gui.Input.MousePosition);
+        pointerSeen |= hovered;
+        if (!hovered && !((focusCounts || pointerSeen) && gui.HasFocusWithin(owner.Id)))
         {
             EngagedSince = null;
             return;

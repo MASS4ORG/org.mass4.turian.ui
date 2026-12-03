@@ -50,3 +50,8 @@ public sealed class UiEventAttribute(string name) : Attribute
 [PublicAPI]
 [AttributeUsage(AttributeTargets.Property, Inherited = true)]
 public sealed class UiIgnoreAttribute : Attribute;
+
+/// <summary>Marks an attribute that holds a secret, so tools never show its value.</summary>
+[PublicAPI]
+[AttributeUsage(AttributeTargets.Property, Inherited = true)]
+public sealed class UiSecretAttribute : Attribute;

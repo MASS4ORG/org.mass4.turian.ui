@@ -41,7 +41,8 @@ public sealed class FlyoutWidget : UiWidget
 
         var placement = new UiMenuPlacement(anchor, point);
 
-        if (UiMenus.RenderPopup(ui, state, open, placement, rightClick: false) && !forced)
+        if (UiMenus.RenderPopup(ui, state, open, placement, rightClick: false,
+                viaKeyboard: ui.Gui.IsKeyboardDriven) && !forced)
         {
             ui.SetValue("open", false);
             ui.Raise("close");

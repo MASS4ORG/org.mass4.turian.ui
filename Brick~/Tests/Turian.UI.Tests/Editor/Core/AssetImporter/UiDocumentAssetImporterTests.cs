@@ -89,6 +89,29 @@ public sealed class UiDocumentAssetImporterTests
         Assert.DoesNotContain(Path.Combine(dir.Path, "missing.png"), context.Ensured);
     }
 
+    /// <summary>Project-relative stylesheets and images, as the runtime resolves them, are recorded too.</summary>
+    [Fact]
+    public void CreateChildAssets_ResolvesProjectRelativeReferences()
+    {
+        using var dir = new TempDir();
+        dir.Write("Assets/Stage/theme.pss", ".x { color = #fff; }");
+        dir.Write("Assets/Textures/button.png", "not really a png");
+        var source = dir.Write("Assets/Stage/UI/menu.ui",
+            """
+            <UI xmlns="https://turian.mass4.org/ui">
+              <Style src="Assets/Stage/theme.pss" />
+              <ImageButton image-normal="Assets/Textures/button.png" image-hover="Assets/Textures/missing.png" />
+            </UI>
+            """);
+
+        var context = new RecordingContext();
+        _ = importer.CreateChildAssets(Guid.NewGuid(), source, context).ToList();
+
+        Assert.Equal(
+            [Path.Combine(dir.Path, "Assets/Stage/theme.pss"), Path.Combine(dir.Path, "Assets/Textures/button.png")],
+            [.. context.Ensured.Order()]);
+    }
+
     sealed class RecordingContext : IAssetImportContext
     {
         public List<string> Ensured { get; } = [];
@@ -112,6 +135,7 @@ public sealed class UiDocumentAssetImporterTests
         public string Write(string name, string content)
         {
             var full = System.IO.Path.Combine(Path, name);
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(full)!);
             File.WriteAllText(full, content);
             return full;
         }

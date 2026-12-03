@@ -21,16 +21,18 @@ public sealed class ContextMenuWidget : UiWidget
         var forced = ui.WindowOpenForced;
         var open = ui.Value("open", Open);
         var state = ui.GetOrAddState<UiMenuState>("menu");
+        var viaKeyboard = false;
         if (gui.Pass == Pass.Pass1Build && state.OpenAt is { } at)
         {
             state.OpenAt = null;
             state.Position = at;
+            viaKeyboard = state.OpenViaKeyboard;
             ui.SetValue("open", true);
             open = true;
         }
 
         var placement = new UiMenuPlacement(null, state.Position);
-        if (UiMenus.RenderPopup(ui, state, open || forced, placement, rightClick: true) && !forced)
+        if (UiMenus.RenderPopup(ui, state, open || forced, placement, rightClick: true, viaKeyboard) && !forced)
         {
             ui.SetValue("open", false);
             ui.Raise("close");
@@ -54,11 +56,13 @@ public sealed class ContextMenuWidget : UiWidget
         if (gui.Input.IsMouseButtonPressed(MouseButton.Right) && gui.GetInteractable().OnHover())
         {
             state.OpenAt = gui.Input.MousePosition;
+            state.OpenViaKeyboard = false;
         }
         else if (gui.IsSemanticActionPressed(SemanticAction.Context) && gui.HasFocusWithin())
         {
             var parent = gui.CurrentNode.LocalToScreen(gui.CurrentNode.Rect);
             state.OpenAt = new Vector2(parent.X, parent.Y + parent.H);
+            state.OpenViaKeyboard = true;
         }
     }
 }

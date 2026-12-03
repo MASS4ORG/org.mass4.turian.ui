@@ -32,6 +32,12 @@ public sealed class ImageButtonWidget : UiWidget
     [UiText]
     public string Text { get; set; } = string.Empty;
 
+    /// <summary>The width in pixels; unset leaves it to the stylesheet, else to the content.</summary>
+    public float? Width { get; set; }
+
+    /// <summary>The height in pixels; unset leaves it to the stylesheet, else to the content.</summary>
+    public float? Height { get; set; }
+
     /// <inheritdoc/>
     protected internal override bool? Paints => true;
 

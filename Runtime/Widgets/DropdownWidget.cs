@@ -53,7 +53,7 @@ public class DropdownWidget : UiWidget
         if (dropdown.IsOpen)
         {
             ui.ClaimCancel();
-            DrawList(ui, options, selected, dropdown);
+            DrawList(ui, options, i => i == selected, dropdown);
         }
 
         if (gui.Pass == Pass.Pass2Render)
@@ -66,7 +66,7 @@ public class DropdownWidget : UiWidget
     private protected virtual IReadOnlyList<DropdownOption> Options(UiWidgetContext ui) =>
         ui.TryGetBound("items", out var items) ? ItemOptions(items, DisplayMember) : ChildOptions(ui);
 
-    static List<DropdownOption> ItemOptions(object? items, string? displayMember)
+    internal static List<DropdownOption> ItemOptions(object? items, string? displayMember)
     {
         var options = new List<DropdownOption>();
         if (items is not IEnumerable list || items is string)
@@ -83,7 +83,7 @@ public class DropdownWidget : UiWidget
         return options;
     }
 
-    static List<DropdownOption> ChildOptions(UiWidgetContext ui)
+    internal static List<DropdownOption> ChildOptions(UiWidgetContext ui)
     {
         var options = new List<DropdownOption>();
         foreach (var child in ui.Element.Children)
@@ -163,7 +163,7 @@ public class DropdownWidget : UiWidget
         }
     }
 
-    static string[] Modifiers(bool open, bool chosen) => (open, chosen) switch
+    internal static string[] Modifiers(bool open, bool chosen) => (open, chosen) switch
     {
         (true, false) => UiModifiers.OpenEmpty,
         (true, true) => UiModifiers.Open,
@@ -172,7 +172,7 @@ public class DropdownWidget : UiWidget
     };
 
     /// <summary>Left and right arrows leave a closed dropdown for the previous and next control.</summary>
-    static void ExitFocus(UiWidgetContext ui)
+    internal static void ExitFocus(UiWidgetContext ui)
     {
         var gui = ui.Gui;
         if (!gui.HasFocus())
@@ -191,7 +191,7 @@ public class DropdownWidget : UiWidget
     }
 
     /// <summary>The <c>arrow</c> part at the end of the button, drawn only when its rule gives it a size.</summary>
-    static void DrawArrow(Gui gui)
+    internal static void DrawArrow(Gui gui)
     {
         var style = gui.ResolvePart("arrow", StyleState.None, null);
         var w = UiModifiers.PartLength(style, "width", 0f);
@@ -205,7 +205,7 @@ public class DropdownWidget : UiWidget
         gui.DrawStyledBox(style, new Rect(inner.X + inner.W - w, inner.Y + ((inner.H - h) / 2f), w, h));
     }
 
-    static void DrawList(UiWidgetContext ui, IReadOnlyList<DropdownOption> options, int selected,
+    internal static void DrawList(UiWidgetContext ui, IReadOnlyList<DropdownOption> options, Func<int, bool> isSelected,
         DropdownBehavior dropdown)
     {
         var gui = ui.Gui;
@@ -225,7 +225,7 @@ public class DropdownWidget : UiWidget
             gui.ScrollY();
             for (var i = 0; i < options.Count; i++)
             {
-                DrawOption(ui, options[i], i, i == selected, i == dropdown.Highlight, dropdown);
+                DrawOption(ui, options[i], i, isSelected(i), i == dropdown.Highlight, dropdown);
             }
         }
 

@@ -28,6 +28,8 @@ public static class UiNavigationActions
                     Button("Submit", InputControl.Keyboard(SilkKey.Enter), InputControl.Keyboard(SilkKey.Space),
                         InputControl.Gamepad(GamepadButton.South)),
                     Button("Cancel", InputControl.Keyboard(SilkKey.Escape), InputControl.Gamepad(GamepadButton.East)),
+                    // shortcut: no Shift+F10, engine bindings have no chords; add it when they do.
+                    Button("Context", InputControl.Keyboard(SilkKey.Menu), InputControl.Gamepad(GamepadButton.West)),
                     Button("PreviousTab", InputControl.Gamepad(GamepadButton.LeftShoulder)),
                     Button("NextTab", InputControl.Gamepad(GamepadButton.RightShoulder))
                 ]
@@ -40,6 +42,7 @@ public static class UiNavigationActions
 
     static InputAction Button(string name, params InputControl[] controls) => new()
     {
-        Name = name, Bindings = [.. controls.Select(static control => InputBinding.For(control))]
+        Name = name,
+        Bindings = [.. controls.Select(static control => InputBinding.For(control))]
     };
 }

@@ -74,11 +74,11 @@ public sealed partial class UiManager
     {
         var document = unsaved.Document;
         var preview = new PreviewKey(document, unsaved.Version, unsaved.Data);
-        var key = SheetKeyFor(panel, document);
+        var key = BuildKeyFor(document);
         if (previewRenderers.TryGetValue(panel.Id, out var cached)
             && ReferenceEquals(cached.Panel, panel)
             && cached.Preview == preview
-            && cached.SheetKey == key)
+            && cached.BuildKey == key)
         {
             return cached;
         }
@@ -89,14 +89,15 @@ public sealed partial class UiManager
         }
 
         var renderer = NewRenderer(db, document);
-        AddStyleSheets(renderer, db, panel, document, docAsset.RelativePath);
         if (unsaved.Data is not null)
         {
             renderer.Bind(unsaved.Data);
         }
 
-        return previewRenderers[panel.Id] = new CachedRenderer(panel, panel.Document.AssetId, key, renderer, null,
-            preview, SinkFor(panel));
+        var built = new CachedRenderer(panel, panel.Document.AssetId, key, renderer,
+            DocumentSheetsOf(db, document, docAsset.RelativePath), Preview: preview, Sink: SinkFor(panel));
+        SyncStyleSheets(built, db);
+        return previewRenderers[panel.Id] = built;
     }
 
     UiRenderer NewRenderer(AssetDatabase db, UiDocument document) => new(document)

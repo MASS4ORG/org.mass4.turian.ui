@@ -48,7 +48,7 @@ public sealed partial class UiInspectorModel : IInspectorSource
         {
             UiInspectorRowKind.Typed => TypedProperty(subject, row.Property!),
             UiInspectorRowKind.Event => EventProperty(subject, row.Field.Name),
-            _ => Property(subject, row.Field),
+            _ => Property(subject, row.Field, IsSecret(element, row.Field.Name)),
         }).ToList();
         if (session.IsReadOnly)
         {
@@ -150,7 +150,11 @@ public sealed partial class UiInspectorModel : IInspectorSource
     }
 
     // Accessors read the element again each time, since edits and undo replace the tree.
-    static InspectorProperty Property(UiElementSubject subject, UiInspectorField described)
+    static bool IsSecret(UiSourceElement element, string attribute) =>
+        UiWidgetCatalog.Find(element.LocalName)?.Properties.Any(property => property.Attribute == attribute
+            && property.Property.IsDefined(typeof(UiSecretAttribute), inherit: true)) == true;
+
+    static InspectorProperty Property(UiElementSubject subject, UiInspectorField described, bool secret)
     {
         var name = described.Name;
         var session = subject.Document.Session;
@@ -158,7 +162,8 @@ public sealed partial class UiInspectorModel : IInspectorSource
             ? Field(session.Tree, element, name)
             : new UiInspectorField(name, string.Empty, UiFieldKind.Attribute, false);
 
-        return new InspectorProperty(name, name, typeof(string), () => Current().Value,
+        return new InspectorProperty(name, name, typeof(string),
+            () => secret ? string.Empty : Current().Value,
             value => Commit(session, subject.Id, Current(), value as string ?? string.Empty))
         {
             IsReadOnly = session.IsReadOnly,

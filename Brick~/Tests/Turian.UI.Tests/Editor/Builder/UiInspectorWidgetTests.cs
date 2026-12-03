@@ -54,6 +54,17 @@ public sealed class UiInspectorWidgetTests : IDisposable
         return (document, document.SubjectOf(document.Session.Tree.Named("target")));
     }
 
+    /// <summary>Property and attribute names read as capitalized words, with acronyms kept together.</summary>
+    [Theory]
+    [InlineData("SelectedIndex", "Selected Index")]
+    [InlineData("value-changed", "Value Changed")]
+    [InlineData("nine_slice", "Nine Slice")]
+    [InlineData("ShowHSV", "Show HSV")]
+    [InlineData("-x-", "X")]
+    [InlineData("", "")]
+    public void HumanizeSplitsAndCapitalizesWords(string name, string label) =>
+        Assert.Equal(label, UiInspectorModel.Humanize(name));
+
     /// <summary>A widget of the test assembly gets one typed row per property that reads, writes and resets its attribute.</summary>
     [Fact]
     public void TestAssemblyWidgetHasTypedRows()
@@ -82,7 +93,14 @@ public sealed class UiInspectorWidgetTests : IDisposable
 
         count.Set(9);
         ratio.Set(0.75f);
-        Row(schema, "tint").Set(GuiColor.FromArgb(255, 255, 0, 0));
+        // Colors are shown as the engine's Color32, which the Studio Inspector edits with its color picker.
+        var tint = Row(schema, "tint");
+        Assert.Equal(typeof(Color32), tint.ValueType);
+        Assert.IsType<Color32>(tint.Get());
+        tint.Set(new Color32(0, 0, 255, 128));
+        Assert.Equal("#0000ff80", Attribute(document, "target", "tint"));
+        Assert.Equal(new Color32(0, 0, 255, 128), tint.Get());
+        tint.Set(new Color32(255, 0, 0, 255));
         Row(schema, "limit").Set(4);
         Row(schema, "active").Set(true);
 

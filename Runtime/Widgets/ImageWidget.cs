@@ -1,16 +1,29 @@
 namespace Turian.Engine.UI;
 
 /// <summary>
-/// An image resolved from its <c>src</c> (a path or an <c>asset://</c> reference); a gap of the same size stands in
-/// until it loads. The property declares the attribute to tools; the widget reads it through
-/// <see cref="UiWidgetContext.Image"/>, so an inline style declaration of the same name also works.
+/// An image resolved from its <c>src</c> (a path or an <c>asset://</c> reference), at its natural size unless a rule,
+/// the size attributes or the inline style size it; a gap stands in until it loads.
 /// </summary>
+/// <remarks>
+/// The properties declare the attributes to tools. The widget reads <c>src</c> through
+/// <see cref="UiWidgetContext.Image"/>, so a same-named inline style declaration also names an image, and its node
+/// reads the size attributes.
+/// </remarks>
 [PublicAPI]
 [UiWidget(Category = "Display", Description = "Shows an image.")]
 public sealed class ImageWidget : UiWidget
 {
+    /// <summary>Side of the gap that stands in for a missing image.</summary>
+    const float placeholderSize = 32f;
+
     /// <summary>The image path or <c>asset://</c> reference.</summary>
     public string Src { get; set; } = string.Empty;
+
+    /// <summary>The width in pixels; unset leaves it to the stylesheet, else to the image.</summary>
+    public float? Width { get; set; }
+
+    /// <summary>The height in pixels; unset leaves it to the stylesheet, else to the image.</summary>
+    public float? Height { get; set; }
 
     /// <inheritdoc/>
     protected internal override bool? Paints => true;
@@ -19,17 +32,30 @@ public sealed class ImageWidget : UiWidget
     protected internal override void Render(UiWidgetContext ui)
     {
         var image = ui.Image("src");
-        UiValue.TryLength(ui.Style("width"), out var w, out _);
-        UiValue.TryLength(ui.Style("height"), out var h, out _);
+        var width = image?.Width ?? placeholderSize;
+        var height = image?.Height ?? placeholderSize;
 
-        if (image is not null)
+        // The natural size fills only what no rule set; the size attributes and the inline style then override it.
+        var node = ui.Node(configure: n =>
         {
-            ui.ReportBounds(ui.Gui.Image(image, w > 0 ? w : -1, h > 0 ? h : -1));
-            return;
-        }
+            if (n.Style.Width is null)
+            {
+                n.Width(width);
+            }
 
-        var placeholder = ui.Gui.Node(w > 0 ? w : 32, h > 0 ? h : 32);
-        using (placeholder.Enter()) { }
-        ui.ReportBounds(placeholder);
+            if (n.Style.Height is null)
+            {
+                n.Height(height);
+            }
+        });
+
+        using (node.Enter())
+        {
+            ui.ReportBounds(node);
+            if (image is not null)
+            {
+                ui.Gui.DrawImage(image);
+            }
+        }
     }
 }

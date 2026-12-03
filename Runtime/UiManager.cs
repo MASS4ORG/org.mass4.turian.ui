@@ -206,7 +206,7 @@ public sealed partial class UiManager : IUiPresenter
     /// raised by its position in sort order, and transparent to the pointer itself: only the interactive elements
     /// inside it take input, so clicks pass through unpainted areas to the layers below.
     /// </summary>
-    static void DrawLayer(Gui gui, Guid panelId, Action<Gui> build, Vector2 size, int order)
+    internal static void DrawLayer(Gui gui, Guid panelId, Action<Gui> build, Vector2 size, int order)
     {
         using (gui.Node(size.X, size.Y, $"ui/layer/{panelId:N}").Absolute(0, 0).HitTestVisible(false).Enter())
         {
@@ -295,6 +295,7 @@ public sealed partial class UiManager : IUiPresenter
         renderer = resolved.Renderer;
         renderer.TrackPointerBounds = screenSpace;
         resolved.Controller?.OnUpdate(deltaTime);
+        SyncStyleSheets(resolved, panel.Assets!);
         resolved.Renderer.PaintedBoundsSink = screenSpace && !IsPlaying ? resolved.Sink : null;
         resolved.Renderer.PrepareText();
         return resolved.Renderer.Render;
@@ -359,8 +360,8 @@ public sealed partial class UiManager : IUiPresenter
     }
 
     /// <summary>
-    /// Resolves a panel's <c>.ui</c> document, stylesheets and code-behind controller into a
-    /// cached <see cref="UiRenderer"/>, rebuilt only when the referenced assets change.
+    /// Resolves a panel's <c>.ui</c> document, stylesheets and code-behind controller into a cached
+    /// <see cref="UiRenderer"/>, rebuilt only when the document, its controller type or a reloaded asset changes.
     /// </summary>
     CachedRenderer? ResolveDocumentBuilder(UiDocumentComponent panel)
     {
@@ -379,17 +380,15 @@ public sealed partial class UiManager : IUiPresenter
         if (LoadDocument(panel, db) is not { } loaded) { return null; }
         var (docAsset, document) = loaded;
 
-        var key = SheetKeyFor(panel, document);
-        if (renderers.TryGetValue(panel.Id, out var cached)
-            && ReferenceEquals(cached.Panel, panel)
-            && cached.DocumentId == panel.Document.AssetId
-            && cached.SheetKey == key)
-        {
-            return cached;
-        }
-
-        return renderers[panel.Id] = CreateDocumentRenderer(panel, db, document, docAsset, key, cached);
+        var key = BuildKeyFor(document);
+        return renderers.TryGetValue(panel.Id, out var cached) && IsCurrent(cached, panel, key)
+            ? cached
+            : renderers[panel.Id] = CreateDocumentRenderer(panel, db, document, docAsset, key, cached);
     }
+
+    // Whether a cached renderer still draws this panel's document as it is.
+    static bool IsCurrent(CachedRenderer cached, UiDocumentComponent panel, string key) =>
+        ReferenceEquals(cached.Panel, panel) && cached.DocumentId == panel.Document.AssetId && cached.BuildKey == key;
 
     (UiDocumentAsset Asset, UiDocument Document)? LoadDocument(UiDocumentComponent panel, AssetDatabase db)
     {
@@ -415,7 +414,6 @@ public sealed partial class UiManager : IUiPresenter
         UiDocument document, UiDocumentAsset docAsset, string key, CachedRenderer? previous)
     {
         var renderer = NewRenderer(db, document);
-        AddStyleSheets(renderer, db, panel, document, docAsset.RelativePath);
         CarryState(previous, panel, renderer);
 
         var controller = ReuseController(previous, panel, document) ?? CreateController(document.ControllerType);
@@ -426,18 +424,15 @@ public sealed partial class UiManager : IUiPresenter
 
         renderer.BindDataAssets(panel.DataAssets);
         renderer.BindButtons(panel.Node?.Components.OfType<ButtonComponent>() ?? []);
-        return new CachedRenderer(panel, panel.Document.AssetId, key, renderer, controller, null, SinkFor(panel));
+        var built = new CachedRenderer(panel, panel.Document.AssetId, key, renderer,
+            DocumentSheetsOf(db, document, docAsset.RelativePath), controller, null, SinkFor(panel));
+        SyncStyleSheets(built, db);
+        return built;
     }
 
     /// <summary>Authored text; a key stands in only when the element has no text of its own.</summary>
     internal static string ResolveText(string? key, string? source) =>
         source ?? (key is { Length: > 0 } ? key : string.Empty);
-
-    // Changes whenever the panel's or the document's stylesheets, or its controller, change, or an asset was reloaded.
-    static string SheetKeyFor(UiDocumentComponent panel, UiDocument document) =>
-        string.Join(',', panel.StyleSheets.Where(static r => !r.IsEmpty).Select(static r => r.AssetId)) + '|'
-        + string.Join(',', document.StyleSheets) + '|' + (document.ControllerType ?? string.Empty)
-        + '|' + UiHotReload.Revision;
 
     /// <summary>
     /// The controller a rebuilt panel keeps, so its state survives a reload; it is unbound from the old renderer
@@ -468,25 +463,6 @@ public sealed partial class UiManager : IUiPresenter
             && previous.DocumentId == panel.Document.AssetId)
         {
             renderer.RestoreState(previous.Renderer.CaptureState());
-        }
-    }
-
-    static void AddStyleSheets(
-        UiRenderer renderer, AssetDatabase db, UiDocumentComponent panel, UiDocument document, string documentPath)
-    {
-        // <Style src="…"> entries, resolved relative to the document's own project path.
-        var baseDir = Path.GetDirectoryName(documentPath)?.Replace('\\', '/') ?? string.Empty;
-        foreach (var sheet in document.StyleSheets.Select(src => ResolveSheetByPath(db, baseDir, src))
-                     .OfType<StyleSheet>())
-        {
-            renderer.StyleSheets.Add(sheet);
-        }
-
-        // Explicit component stylesheets take priority (added last).
-        foreach (var sheet in panel.StyleSheets.Select(reference => reference.Resolve(db)?.GetContent(db))
-                     .OfType<StyleSheet>())
-        {
-            renderer.StyleSheets.Add(sheet);
         }
     }
 
@@ -523,37 +499,6 @@ public sealed partial class UiManager : IUiPresenter
             .Select(a => a.GetType(typeName))
             .FirstOrDefault(t => t is not null);
 
-    static StyleSheet? ResolveSheetByPath(AssetDatabase db, string baseDir, string src)
-    {
-        if (string.IsNullOrWhiteSpace(src) || src.StartsWith('{'))
-        {
-            return null;
-        }
-
-        // <Style src> is accepted both relative to the .ui file and relative to the project root.
-        var candidates = new[]
-        {
-            (baseDir.Length == 0 ? src : $"{baseDir}/{src}").Replace('\\', '/'),
-            src.Replace('\\', '/'),
-        };
-
-        var snapshot = db.GetAssetsSnapshot();
-        foreach (var relative in candidates)
-        {
-            var record = snapshot.FirstOrDefault(r =>
-                string.Equals(r.SourceRelativePath.Replace('\\', '/'), relative, StringComparison.OrdinalIgnoreCase));
-            if (record is null)
-            {
-                continue;
-            }
-
-            var asset = new UiStyleSheetAsset { Id = record.AssetId, RelativePath = record.SourceRelativePath };
-            return asset.GetContent(db);
-        }
-
-        return null;
-    }
-
     static void Collect(Node node, List<UiDocumentComponent> into) => UiDocumentComponent.Collect(node, into);
 
     /// <inheritdoc />
@@ -579,6 +524,11 @@ public sealed partial class UiManager : IUiPresenter
     }
 
     sealed record CachedRenderer(
-        UiDocumentComponent Panel, Guid DocumentId, string SheetKey, UiRenderer Renderer, UiController? Controller,
-        PreviewKey? Preview = null, Action<UiElement, Rect, Rect?>? Sink = null);
+        UiDocumentComponent Panel, Guid DocumentId, string BuildKey, UiRenderer Renderer,
+        IReadOnlyList<StyleSheet> DocumentSheets, UiController? Controller = null,
+        PreviewKey? Preview = null, Action<UiElement, Rect, Rect?>? Sink = null)
+    {
+        /// <summary>The listed sheets the renderer holds; null until they are first added.</summary>
+        public string? SheetKey { get; set; }
+    }
 }

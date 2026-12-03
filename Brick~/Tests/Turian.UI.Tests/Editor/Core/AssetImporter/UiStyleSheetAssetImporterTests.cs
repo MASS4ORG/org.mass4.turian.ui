@@ -71,6 +71,60 @@ public sealed class UiStyleSheetAssetImporterTests
         }
     }
 
+    static List<string> FontsOf(string sheet, Action<string>? prepare = null, string relative = "Assets/UI/theme.pss")
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pss-fonts-{Guid.NewGuid():N}");
+        try
+        {
+            var source = Path.Combine(root, relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(source)!);
+            File.WriteAllText(source, sheet);
+            prepare?.Invoke(root);
+
+            var ensured = new List<string>();
+            var context = Substitute.For<IAssetImportContext>();
+            context.EnsureAsset(Arg.Do<string>(path => ensured.Add(Path.GetRelativePath(root, path))))
+                .Returns(Guid.NewGuid());
+            Assert.Empty(new UiStyleSheetAssetImporter().CreateChildAssets(Guid.NewGuid(), source, context));
+            return ensured;
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    static void Touch(string root, string relative)
+    {
+        var path = Path.Combine(root, relative);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, "font");
+    }
+
+    /// <summary>A <c>font-family</c> path that exists in the project is recorded once; names and missing files are not.</summary>
+    [Fact]
+    public void CreateChildAssets_RecordsFontFilesTheSheetNames()
+    {
+        var ensured = FontsOf("""
+            Label { font-family = "Assets/Fonts/Inter-Regular.ttf"; }
+            .h1 { font-family = "Assets/Fonts/Inter-Regular.ttf"; }
+            .h2 { font-family = "Assets/Fonts/Inter-Bold.otf"; }
+            .name { font-family = "sans-serif"; }
+            .gone { font-family = "Assets/Fonts/Missing.ttf"; }
+            """, static root =>
+        {
+            Touch(root, "Assets/Fonts/Inter-Regular.ttf");
+            Touch(root, "Assets/Fonts/Inter-Bold.otf");
+        });
+
+        Assert.Equal(["Assets/Fonts/Inter-Bold.otf", "Assets/Fonts/Inter-Regular.ttf"], [.. ensured.Order()]);
+    }
+
+    /// <summary>A sheet that does not parse records nothing instead of failing the scan.</summary>
+    [Fact]
+    public void CreateChildAssets_MalformedSheetRecordsNothing() =>
+        Assert.Empty(FontsOf(".btn { font-family = \"Assets/f.ttf\"; ", static root => Touch(root, "Assets/f.ttf")));
+
     /// <summary>Stylesheets are strict PSS: CSS <c>prop: value;</c>, <c>--name</c> and <c>var()</c> are rejected.</summary>
     [Theory]
     [InlineData(".btn { color: #fff; }")]

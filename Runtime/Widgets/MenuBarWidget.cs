@@ -98,7 +98,8 @@ public sealed class MenuBarWidget : UiWidget
             gui.RequestFocus(FocusReason.Mouse);
         }
 
-        state.Menu.UpdateTitle(index, hovered, clicked || (gui.HasFocus() && gui.IsAcceptPressed));
+        state.Menu.UpdateTitle(index, hovered, clicked || (gui.HasFocus() && gui.IsAcceptPressed),
+            viaKeyboard: !clicked);
     }
 
     static void RenderOpenMenu(UiWidgetContext ui, UiMenuState state, List<UiMenuItem> menus)

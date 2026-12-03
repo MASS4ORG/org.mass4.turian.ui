@@ -14,30 +14,32 @@ public sealed class UiManagerFactory : IUiPresenterFactory
     /// <param name="width">Image width in pixels.</param>
     /// <param name="height">Image height in pixels.</param>
     /// <param name="dataJson">Optional JSON object bound as the document's data.</param>
+    /// <param name="projectRoot">
+    /// The project folder that project-relative references start from, or <c>null</c> to use the parent of the
+    /// document's nearest <c>Assets</c> folder.
+    /// </param>
     /// <returns>The PNG bytes.</returns>
-    public byte[] RenderPng(string documentPath, int width, int height, string? dataJson)
+    public byte[] RenderPng(string documentPath, int width, int height, string? dataJson, string? projectRoot = null)
     {
         var path = Path.GetFullPath(documentPath);
         var document = UiXmlParser.Parse(File.ReadAllText(path), path);
         var baseDir = Path.GetDirectoryName(path)!;
-
-        var assetsRoot = FindAssetsRoot(baseDir);
+        var root = projectRoot is null ? UiAssetPaths.ProjectRoot(baseDir) : Path.GetFullPath(projectRoot);
 
         var renderer = new UiRenderer(document)
         {
-            ImageResolver = new UiImageResolver(null, baseDir, assetsRoot).Resolve,
-            FontResolver = new UiFontResolver(null, baseDir, assetsRoot).Resolve,
+            ImageResolver = new UiImageResolver(null, root, baseDir).Resolve,
+            FontResolver = new UiFontResolver(null, root, baseDir).Resolve,
         };
         foreach (var source in document.StyleSheets)
         {
-            var stylesheet = Path.GetFullPath(Path.Combine(baseDir, source));
-            if (File.Exists(stylesheet))
+            if (UiAssetPaths.Resolve(source, baseDir, root, documentFirst: true) is { } stylesheet)
             {
                 renderer.StyleSheets.Add(UiStyleSheetAsset.LoadContent(stylesheet));
             }
             else
             {
-                Log.Logger.LogWarning("Stylesheet not found: {Path}", stylesheet);
+                Log.Logger.LogWarning("Stylesheet not found: {Path}", source);
             }
         }
 
@@ -46,21 +48,13 @@ public sealed class UiManagerFactory : IUiPresenterFactory
             renderer.Bind(ToDictionary(dataJson));
         }
 
-        return UiImageRenderer.RenderPng(renderer.Render, width, height, background: new SKColor(12, 14, 20));
+        return UiImageRenderer.RenderPng(
+            gui => DrawFullSize(renderer, gui, width, height), width, height, background: new SKColor(12, 14, 20));
     }
 
-    static string FindAssetsRoot(string baseDir)
-    {
-        for (var directory = new DirectoryInfo(baseDir); directory is not null; directory = directory.Parent)
-        {
-            if (string.Equals(directory.Name, "Assets", StringComparison.OrdinalIgnoreCase))
-            {
-                return directory.Parent?.FullName ?? baseDir;
-            }
-        }
-
-        return baseDir;
-    }
+    // The runtime draws a panel in a node of exactly the surface's size, out of flow; a bare Gui root is not that size.
+    static void DrawFullSize(UiRenderer renderer, Gui gui, int width, int height) =>
+        UiManager.DrawLayer(gui, Guid.Empty, renderer.Render, new Vector2(width, height), 0);
 
     /// <summary>Parses a JSON object into nested dictionaries and lists for binding.</summary>
     static Dictionary<string, object?> ToDictionary(string json)

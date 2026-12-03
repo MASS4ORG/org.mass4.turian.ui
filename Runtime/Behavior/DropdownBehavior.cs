@@ -21,6 +21,9 @@ sealed class DropdownBehavior
     /// <summary>The option the keyboard or gamepad cursor is on while open.</summary>
     public int Highlight { get; private set; } = -1;
 
+    /// <summary>Whether choosing an option leaves the list open, as a multi-select needs.</summary>
+    public bool KeepOpenOnChoose { get; set; }
+
     /// <summary>The button's screen rect as last laid out.</summary>
     public Rect ButtonRect { get; private set; }
 
@@ -168,6 +171,6 @@ sealed class DropdownBehavior
     void Choose(int index)
     {
         requestedSelection = index;
-        requestedOpen = false;
+        requestedOpen = KeepOpenOnChoose ? null : false;
     }
 }

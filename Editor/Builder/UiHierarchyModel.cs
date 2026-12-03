@@ -48,16 +48,32 @@ public sealed class UiHierarchyModel
             .OrderBy(static group => group.Key == UiWidgetCatalog.DefaultCategory).ThenBy(static group => group.Key, StringComparer.Ordinal)
             .Select(static group => (group.Key, (IReadOnlyList<string>)[.. group.Select(static widget => widget.Tag)]))];
 
-    /// <summary>Appends an element with a fresh <c>id</c> as the last child of another.</summary>
+    /// <summary>
+    /// Appends an element with a fresh <c>id</c> as the last child of another, with the starter content that keeps a
+    /// new control from being blank or unlabeled. It is one undo step.
+    /// </summary>
     /// <param name="session">The document.</param>
     /// <param name="parent">The element to add to.</param>
     /// <param name="tag">The tag of the new element.</param>
     public static void AddChild(UiBuilderSession session, UiNodeId parent, string tag)
     {
         ArgumentNullException.ThrowIfNull(session);
-        if (session.Tree.Find(parent) is { } element)
+        if (session.Tree.Find(parent) is not { } element)
         {
-            session.InsertElement(parent, element.Elements.Count(), tag, [("id", Guid.NewGuid().ToString("D"))]);
+            return;
+        }
+
+        var index = element.Elements.Count();
+        var id = Guid.NewGuid().ToString("D");
+        var starter = UiStarterContent.For(tag);
+        if (starter.Children.Count == 0)
+        {
+            session.InsertElement(parent, index, tag, [("id", id), .. starter.Attributes]);
+        }
+        else
+        {
+            session.InsertFragment(parent, index,
+                starter.ToXml(tag, id, session.Tree.IndentUnit, session.Tree.NewLine));
         }
     }
 

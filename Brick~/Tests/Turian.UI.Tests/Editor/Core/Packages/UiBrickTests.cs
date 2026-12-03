@@ -122,16 +122,102 @@ public sealed class UiBrickTests : IDisposable
     public void PackedExportExcludesTheEditorAssemblies()
     {
         Install(brickId);
+
+        AssertRuntimeOnly(GenerateExport());
+    }
+
+    /// <summary>
+    /// A project holding <c>.ui</c> and <c>.pss</c> documents exports exactly as one without: the documents add no
+    /// reference to an editor assembly, and the packed content still carries both under their asset ids.
+    /// </summary>
+    [Fact]
+    public void PackedExportWithUiDocumentsExcludesEditorAssembliesAndKeepsTheDocuments()
+    {
+        Install(brickId);
+        var (documentId, sheetId) = ImportUiDocuments();
+
+        AssertRuntimeOnly(GenerateExport());
+
+        var package = Path.Combine(project, "export.oap");
+        Assert.Equal(2, new OapArchiveBuilder(NullLogger.Instance).BuildPackage(project, package).EntryCount);
+        using var reader = OapReader.OpenFile(package);
+        var document = reader.FindById(documentId);
+        var sheet = reader.FindById(sheetId);
+        Assert.NotNull(document);
+        Assert.NotNull(sheet);
+        Assert.Contains("Score", Encoding.UTF8.GetString(reader.ReadAsset(document.Value)), StringComparison.Ordinal);
+        Assert.Contains(".btn", Encoding.UTF8.GetString(reader.ReadAsset(sheet.Value)), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The asset types the document and stylesheet importers create live in the runtime assembly, and that assembly
+    /// references no editor, command-line or builder assembly, so an exported game can load every document it packs.
+    /// </summary>
+    [Fact]
+    public void UiDocumentAssetTypesResolveToRuntimeOnlyTypes()
+    {
+        var assets = new Asset[]
+        {
+            new UiDocumentAssetImporter().CreateAsset("Assets/UI/hud.ui"),
+            new UiStyleSheetAssetImporter().CreateAsset("Assets/UI/theme.pss"),
+        };
+
+        foreach (var asset in assets)
+        {
+            var assembly = asset.GetType().Assembly;
+            Assert.Equal("Turian.Engine.UI", assembly.GetName().Name);
+            Assert.DoesNotContain(assembly.GetReferencedAssemblies().Select(static r => r.Name!),
+                static name => name.StartsWith("Turian.Editor", StringComparison.Ordinal) || name == "Turian.Cli.UI"
+                               || name == "System.CommandLine");
+        }
+    }
+
+    /// <summary>Writes a document and a stylesheet, imports both with the brick's importers and records them in the cache catalog.</summary>
+    (Guid Document, Guid Sheet) ImportUiDocuments()
+    {
+        var folder = Path.Combine(project, "Assets", "UI");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "hud.ui"),
+            "<UI xmlns=\"https://turian.mass4.org/ui\"><Style src=\"theme.pss\"/><Label class=\"btn\" text=\"Score {Score}\"/></UI>");
+        File.WriteAllText(Path.Combine(folder, "theme.pss"), ".btn { color = #ffffff; }");
+
+        var catalog = new AssetCatalog();
+        var ids = new List<Guid>();
+        foreach (var (importer, file) in new (IAssetImporter, string)[]
+                 {
+                     (new UiDocumentAssetImporter(), "hud.ui"), (new UiStyleSheetAssetImporter(), "theme.pss"),
+                 })
+        {
+            var id = Guid.NewGuid();
+            var source = Path.Combine(folder, file);
+            var cache = Path.Combine(project, ".Cache", id.ToString("N"));
+            Directory.CreateDirectory(cache);
+            var artifact = Assert.Single(importer.ImportToCache(importer.CreateAsset(source), source, cache));
+            catalog.Records.Add(new AssetRecord
+            {
+                AssetId = id,
+                AssetTypeName = importer.CreateAsset(source).GetType().FullName!,
+                SourceRelativePath = $"Assets/UI/{file}",
+                ImportedRelativePath = $".Cache/{id:N}/{artifact}",
+            });
+            ids.Add(id);
+        }
+
+        Serializer.Save(Path.Combine(project, ".Cache", "assetCatalog.json"), catalog);
+        return (ids[0], ids[1]);
+    }
+
+    Microsoft.Build.Construction.ProjectRootElement GenerateExport()
+    {
         var settings = new BuildAppSettings { Title = "Game", ProjectAbsoluteDir = project };
         // The generator copies the desktop launcher beside its project; this suite ships none, so it gets an empty one.
         var launcher = Path.Combine(AppContext.BaseDirectory, "Platform", "Desktop");
         var created = !Directory.Exists(launcher);
         Directory.CreateDirectory(launcher);
 
-        Microsoft.Build.Construction.ProjectRootElement export;
         try
         {
-            export = CsProjectGenerator.GenerateExecutable(settings, NullLogger.Instance, ExecutableGenerationMode.Export);
+            return CsProjectGenerator.GenerateExecutable(settings, NullLogger.Instance, ExecutableGenerationMode.Export);
         }
         finally
         {
@@ -140,7 +226,10 @@ public sealed class UiBrickTests : IDisposable
                 Directory.Delete(launcher);
             }
         }
+    }
 
+    static void AssertRuntimeOnly(Microsoft.Build.Construction.ProjectRootElement export)
+    {
         var references = export.Items.Where(static i => i.ItemType == "Reference").ToList();
         var names = references.Select(static i => i.Include).ToList();
         Assert.Contains("Turian.Engine.UI", names);

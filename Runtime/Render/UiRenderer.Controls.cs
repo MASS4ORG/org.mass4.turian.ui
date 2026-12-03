@@ -25,7 +25,7 @@ public sealed partial class UiRenderer
 
     static string? NonEmpty(string value) => string.IsNullOrWhiteSpace(value) ? null : value;
 
-    /// <summary>Draws an element's own text with the font size, color and effects its style resolves.</summary>
+    /// <summary>Draws text inside the element's styled node, with its font size and effects.</summary>
     internal void DrawLabel(Gui gui, UiElement el, string text)
     {
         if (text.Length == 0)
@@ -34,8 +34,11 @@ public sealed partial class UiRenderer
         }
 
         UiValue.TryFloat(Style(gui, el, "font-size"), out var size);
-        var hasColor = UiValue.TryColor(Style(gui, el, "color"), out var color);
-        gui.DrawText(text, size, hasColor ? color : null, font: ResolveFont(gui, el, size),
+        // Only an inline color overrides: the node's color already follows state classes, ancestors and pseudo states.
+        GuiColor? color = el.InlineStyle.TryGetValue("color", out var inline) && UiValue.TryColor(inline, out var parsed)
+            ? parsed
+            : null;
+        gui.DrawText(text, size, color, font: ResolveFont(gui, el, size),
             effects: UiTextEffects.Resolve(name => Style(gui, el, name)));
     }
 

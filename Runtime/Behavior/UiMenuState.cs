@@ -14,4 +14,7 @@ sealed class UiMenuState
 
     /// <summary>The pointer position of a press that asked to open, applied at the next build pass.</summary>
     public Vector2? OpenAt { get; set; }
+
+    /// <summary>Whether the request in <see cref="OpenAt"/> came from the keyboard or a gamepad rather than the pointer.</summary>
+    public bool OpenViaKeyboard { get; set; }
 }

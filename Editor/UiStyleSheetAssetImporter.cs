@@ -1,3 +1,5 @@
+using System.Linq;
+
 namespace Turian.Editor.UI;
 
 /// <summary>
@@ -48,5 +50,43 @@ public sealed class UiStyleSheetAssetImporter : IAssetImporter
         }
 
         return IAssetImporter.CopySourceToCache(sourcePath, importDirectory);
+    }
+
+    /// <summary>
+    /// Registers every font file the sheet's <c>font-family</c> declarations name as an asset, so the stylesheet
+    /// depends on it. Paths are project-relative, as the runtime resolves them.
+    /// </summary>
+    /// <param name="parentAssetId">The stylesheet's asset id.</param>
+    /// <param name="filePath">Absolute path of the <c>.pss</c> file.</param>
+    /// <param name="context">The pipeline, used to bind referenced files to their asset ids.</param>
+    public IEnumerable<Asset> CreateChildAssets(Guid parentAssetId, string filePath, IAssetImportContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+
+        StyleSheet sheet;
+        try
+        {
+            sheet = StyleSheet.Parse(File.ReadAllText(filePath));
+        }
+        catch (Exception ex) when (ex is FormatException or IOException)
+        {
+            return [];
+        }
+
+        var directory = Path.GetDirectoryName(Path.GetFullPath(filePath)) ?? string.Empty;
+        var projectRoot = UiAssetPaths.ProjectRoot(directory);
+        var fonts = sheet.Rules
+            .Select(static rule => rule.Declarations.GetValueOrDefault("font-family")?.Trim().Trim('"', '\''))
+            .Where(static family => !string.IsNullOrEmpty(family) && UiAssetPaths.LooksLikeFile(family))
+            .Distinct(StringComparer.Ordinal);
+        foreach (var family in fonts)
+        {
+            if (UiAssetPaths.Resolve(family!, directory, projectRoot, documentFirst: false) is { } absolute)
+            {
+                context.EnsureAsset(absolute);
+            }
+        }
+
+        return [];
     }
 }

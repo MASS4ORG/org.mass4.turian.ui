@@ -78,6 +78,7 @@ public sealed class UiNavigationInput : IUiFrameInput, ISemanticInputCapability
         Actions.Update();
         pressed[(int)SemanticAction.Accept] = Actions.WasPressed("UI/Submit");
         pressed[(int)SemanticAction.Cancel] = Actions.WasPressed("UI/Cancel");
+        pressed[(int)SemanticAction.Context] = Actions.WasPressed("UI/Context");
         pressed[(int)SemanticAction.PreviousTab] = Actions.WasPressed("UI/PreviousTab");
         pressed[(int)SemanticAction.NextTab] = Actions.WasPressed("UI/NextTab");
         var direction = Actions.ReadVector("UI/Navigate");

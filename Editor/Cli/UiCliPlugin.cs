@@ -9,6 +9,6 @@ public sealed class UiCliPlugin : ICliPlugin
     public IEnumerable<CliCommand> CreateCommands(CliPluginContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return [new CliCommand(UiCommand.Create(context.Logger))];
+        return [new CliCommand(UiCommand.Create(context.Logger, context.ProjectRoot))];
     }
 }

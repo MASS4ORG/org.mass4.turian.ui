@@ -31,12 +31,16 @@ public sealed partial class UiRenderer
         return path.StartsWith("asset://", StringComparison.Ordinal) && Guid.TryParse(path.AsSpan(8), out id);
     }
 
+    // An asset nobody hydrated reads from the data context under its whole identity, which is how a preview mocks it.
     bool ReadDataAsset(string path, out object? value)
     {
         value = null;
-        if (!path.StartsWith("asset://", StringComparison.Ordinal)) { return false; }
-        value = AssetId(path, out var id) && dataAssets.GetValueOrDefault(id) is IDataAssetValue variable
-            ? variable.ReadValue() : null;
+        if (!AssetId(path, out var id) || dataAssets.GetValueOrDefault(id) is not IDataAssetValue variable)
+        {
+            return false;
+        }
+
+        value = variable.ReadValue();
         return true;
     }
 

@@ -106,6 +106,48 @@ public sealed class UiTooltipTests
         Assert.True(ui.IsColor(ui.Frame(Away), 30, 40, 0, 255, 0), "focus should keep the tooltip open");
     }
 
+    /// <summary>
+    /// The control that takes focus when a document opens does not show its tooltip on its own, but moving focus to
+    /// another control with the keyboard or a gamepad does.
+    /// </summary>
+    [Fact]
+    public void InitialFocusDoesNotShowATooltipButNavigationDoes()
+    {
+        var source = new BufferedInputSource();
+        source.PushMouseMove(new Vector2(-100, -100));
+        var ui = new UiFrameHarness("""
+            <UI xmlns="https://atomicmassa.dev/ui"><VisualElement name="root"><VisualElement class="toolbar">
+              <ImageButton name="btnPower" image-normal="a.png" nine-slice="2,2,2,2" tooltip="Power" click="OnPower" />
+              <ImageButton name="btnRefresh" image-normal="a.png" nine-slice="2,2,2,2" tooltip="Refresh" click="OnRefresh" />
+            </VisualElement></VisualElement></UI>
+            """, "ImageButton { width = 40; height = 30; } .toolbar { flex-direction = row; } " + sheet.Replace("delay = 0;", ""));
+        using var bitmap = new SKBitmap(2, 2);
+        bitmap.Erase(SKColors.White);
+        using var image = SKImage.FromBitmap(bitmap);
+        ui.Renderer.ImageResolver = _ => image;
+        ui.UseEngineInput(source);
+
+        for (var frame = 0; frame < 6; frame++)
+        {
+            Assert.False(UiFrameHarness.Contains(ui.Frame(), 0, 255, 0), "nothing hovered or navigated to yet");
+        }
+
+        Assert.Equal("btnPower", ui.FocusedId);
+        source.NewFrame();
+        source.PushGamepadButtonDown(0, GamepadButton.DPadRight);
+        ui.Frame();
+        source.NewFrame();
+        source.PushGamepadButtonUp(0, GamepadButton.DPadRight);
+        byte[] pixels = [];
+        for (var frame = 0; frame < 4; frame++)
+        {
+            pixels = ui.Frame();
+        }
+
+        Assert.Equal("btnRefresh", ui.FocusedId);
+        Assert.True(UiFrameHarness.Contains(pixels, 0, 255, 0), "navigating to a control shows its tooltip");
+    }
+
     /// <summary>Below the owner when it fits, above when it does not, and never past the right edge.</summary>
     [Fact]
     public void PositionStaysOnScreen()

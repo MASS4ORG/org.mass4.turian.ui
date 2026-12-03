@@ -72,13 +72,14 @@ static class UiMenus
 
     /// <summary>
     /// Draws the menu of the current element while <paramref name="open"/>: the keyboard, the panels and dismissal by
-    /// a press outside. Returns whether the menu closed itself this frame, by an activated row, Cancel or a press outside.
+    /// a press outside. A menu that opens <paramref name="viaKeyboard"/> selects its first enabled row. Returns whether
+    /// the menu closed itself this frame, by an activated row, Cancel or a press outside.
     /// </summary>
     public static bool RenderPopup(UiWidgetContext ui, UiMenuState state, bool open, UiMenuPlacement placement,
-        bool rightClick)
+        bool rightClick, bool viaKeyboard)
     {
         var gui = ui.Gui;
-        state.Menu.BeginPopupFrame(gui, ui.Identity, open);
+        state.Menu.BeginPopupFrame(gui, ui.Identity, open, viaKeyboard);
         if (state.Menu.FrameOpenIndex < 0)
         {
             return false;

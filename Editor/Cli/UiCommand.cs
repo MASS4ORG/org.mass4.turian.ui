@@ -12,8 +12,9 @@ public static class UiCommand
 {
     /// <summary>Builds the command.</summary>
     /// <param name="logger">The host's logger, which reports the written file.</param>
+    /// <param name="projectRoot">The selected project, which project-relative references start from, or null.</param>
     /// <returns>The <c>ui</c> command.</returns>
-    public static Command Create(ILogger logger)
+    public static Command Create(ILogger logger, string? projectRoot = null)
     {
         var outputOption = new Option<string>("--out")
         {
@@ -51,7 +52,7 @@ public static class UiCommand
             var data = dataFile is null ? result.GetValue(dataOption) : File.ReadAllText(dataFile);
             var width = result.GetValue(widthOption);
             var height = result.GetValue(heightOption);
-            var png = preview.RenderPng(Path.GetFullPath(result.GetValue(fileOption)!), width, height, data);
+            var png = preview.RenderPng(Path.GetFullPath(result.GetValue(fileOption)!), width, height, data, projectRoot);
 
             var output = Path.GetFullPath(result.GetValue(outputOption)!);
             File.WriteAllBytes(output, png);

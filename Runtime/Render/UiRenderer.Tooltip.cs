@@ -47,7 +47,7 @@ public sealed partial class UiRenderer
 
         if (ownerNode is not null)
         {
-            tip.Track(gui, ownerNode, delay);
+            tip.Track(gui, ownerNode, delay, !IsInitialFocus(gui));
         }
     }
 

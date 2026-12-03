@@ -13,6 +13,16 @@ public abstract class UiController
     public UiDocument Document =>
         document ?? throw new InvalidOperationException("The controller is not bound to a document");
 
+    /// <summary>
+    /// Extra <c>.pss</c> sheets applied after the document's and the component's, lowest priority first, so they win.
+    /// Set or edit the list at any time: the panel restyles on its next frame, keeping its controls, focus and scroll.
+    /// </summary>
+    public List<AssetReference<UiStyleSheetAsset>> StyleSheets
+    {
+        get;
+        set => field = value ?? [];
+    } = [];
+
     /// <summary>Called once when the controller is bound. Wire up state here.</summary>
     protected virtual void OnBind() { }
 

@@ -6,6 +6,7 @@ public sealed partial class UiRenderer
     readonly Dictionary<(string Scope, Guid Id), string> navigationIds = [];
     string navigationScope = string.Empty;
     int navigationScopeSequence;
+    string? initialFocusId;
     readonly Dictionary<string, string> navigationNames = new(StringComparer.Ordinal);
     static readonly (FocusDirection Direction, string Attribute)[] directionAttributes =
     [
@@ -107,8 +108,24 @@ public sealed partial class UiRenderer
         }
         if (initial.Id is { } id)
         {
+            initialFocusId = id;
             gui.RequestFocus(id);
         }
+    }
+
+    /// <summary>
+    /// Whether focus still rests on the control the document focused when it opened, which nobody chose, so it must not
+    /// open a tooltip by itself. Ends for good once focus moves to another control.
+    /// </summary>
+    bool IsInitialFocus(Gui gui)
+    {
+        var current = gui.Focus.CurrentFocusedId;
+        if (initialFocusId is not null && current is not null && current != initialFocusId)
+        {
+            initialFocusId = null;
+        }
+
+        return initialFocusId is not null && current == initialFocusId;
     }
 
     string? FocusTarget(UiElement el, string attribute, string scope)

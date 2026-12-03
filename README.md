@@ -16,6 +16,26 @@ Or enable `org.mass4.turian.ui` from the Bricks panel.
 
 Add a `UiDocumentComponent` to a node and point it at a `.ui` document. A document lists its elements, an optional controller type and its stylesheets (`<Style src="menu.pss" />`). Stylesheets are `.pss` files in PSS syntax (`property = value;`).
 
+`width` and `height` attributes win over the stylesheets, and the inline `style` wins over both. An `Image` that nothing sizes takes its natural size.
+
+## Style sheets at runtime
+
+Sheets apply in this order, so a later one wins: the document's `<Style>` entries, `UiDocumentComponent.StyleSheets`, then `UiController.StyleSheets`. Set or edit either list at any time, for example to switch a theme from a click handler:
+
+```csharp
+public sealed class MenuController : UiController
+{
+    // The asset id of the alternative theme, from its .meta file.
+    static readonly Guid highContrast = new("00000000-0000-0000-0000-000000000000");
+
+    public void OnHighContrast() => StyleSheets = [new(highContrast)];
+
+    public void OnDefaultTheme() => StyleSheets = [];
+}
+```
+
+The panel restyles on its next frame (the same frame when set in `OnUpdate`) without being rebuilt: the controller stays bound, and control values, focus and scroll positions are kept.
+
 ## Keyboard and gamepad navigation
 
 Buttons, image buttons, toggles, sliders, dropdowns, text fields and tab headers receive focus. Disabled controls and elements with `focusable="false"` are skipped. Set `<UI initial-focus="play" cancel="OnBack">` to choose the initial control and an unclaimed Cancel handler; otherwise the first enabled control receives focus. Style the current control with `:focus` in PSS.
@@ -24,7 +44,7 @@ Arrow keys, D-pad and the left stick navigate spatially. Enter/Space or the sout
 
 Sliders use their own axis to change value and the perpendicular axis to leave the control. Dropdowns use up/down for selection and left/right to leave while closed; Cancel dismisses an open dropdown before the document handles it. Tab headers submit normally, and the shoulder buttons select the previous/next tab.
 
-Assign `UiDocumentComponent.NavigationActions` to a custom `InputActionsAsset` to rebind navigation. Define a `UI` map with `Navigate` (Vector2, positive Y down), `Submit`, `Cancel`, `PreviousTab` and `NextTab` (Button). `UiNavigationActions.CreateDefault()` provides editable defaults. A composited overlay uses its highest-sort-order panel's map; world panels use their own. Each runtime copies the map's mutable action state, and `UiRuntime.Navigation.Actions` exposes its rebinding service. Text fields retain their editing keys while focused.
+Assign `UiDocumentComponent.NavigationActions` to a custom `InputActionsAsset` to rebind navigation. Define a `UI` map with `Navigate` (Vector2, positive Y down), `Submit`, `Cancel`, `Context`, `PreviousTab` and `NextTab` (Button). `Context` (Menu key or gamepad West) opens a `ContextMenu`. `UiNavigationActions.CreateDefault()` provides editable defaults. A composited overlay uses its highest-sort-order panel's map; world panels use their own. Each runtime copies the map's mutable action state, and `UiRuntime.Navigation.Actions` exposes its rebinding service. Text fields retain their editing keys while focused.
 
 ## Popups, menus and toasts
 
@@ -43,7 +63,7 @@ Overlay widgets draw above `Window` (z-index 1000) and below tooltips (11000) by
 | `MenuBar` / `Menu` | `title` on `Menu` | none | `MenuBar`, `MenuTitle` (`:open`), `Menu`, `MenuItem` |
 | `Toast` | `text`, `corner`, `duration`, `fade-in-seconds`, `fade-out-seconds`, `max-width`, `padding`, `margin`, `dismiss-on-click` | none | `Toast`, `Accent` |
 
-`Popup`, `ModalPopup` and `Dialog` hold their children as content; a `Dialog` places its `DialogButton` children in the footer, and a button's `result` fills the dialog's `result` as it closes (empty when dismissed). `MenuItem` nests to make a submenu, and a `checked` item toggles its bound value before raising `click`. `Flyout` opens at `anchor` (an element name) or at `x` and `y`; `ContextMenu` opens at a right press on its parent or the gamepad Context action while focus is inside it. A `Toast` queues a notification each time its `text` changes to a new non-empty value.
+`Popup`, `ModalPopup` and `Dialog` hold their children as content; a `Dialog` places its `DialogButton` children in the footer, and a button's `result` fills the dialog's `result` as it closes (empty when dismissed). `MenuItem` nests to make a submenu, and a `checked` item toggles its bound value before raising `click`. `Flyout` opens at `anchor` (an element name) or at `x` and `y`; `ContextMenu` opens at a right press on its parent or on the `Context` action (Menu key or gamepad West) while focus is inside it. A `Toast` queues a notification each time its `text` changes to a new non-empty value.
 
 Excalibur properties left out on purpose:
 
@@ -53,6 +73,35 @@ Excalibur properties left out on purpose:
 - `MenuItem`: icon and custom content (text, shortcut and check only).
 - `MenuBar`: `Collapsible` and the published semantics tree.
 - `Toast`: `FontSize` and `Classes` (PSS `font-size` and classes); the imperative `Gui.Toast` call and `ClearToasts` (the element is declarative, and the controller has no toast API); the stacking gap, which is fixed.
+
+## Input widgets
+
+Each input has a two-way bindable value, a `value-changed` event raised once per change, `enabled`, focus and gamepad support, and PSS parts and pseudo-classes; code defaults are only fallbacks where no rule gives a box. The Inspector gets a typed row per attribute, and the authoring preview never changes the document or fires events.
+
+| Tag | Attributes | Events | PSS parts |
+| --- | --- | --- | --- |
+| `Checkbox` | `checked`, `mixed`, `text` | `value-changed` | `indicator` (`:checked`, `:mixed`) |
+| `RadioGroup` | `value`, `selected-index`, `orientation`; `Radio` children with `text`, `value`, `enabled` | `value-changed` | `Radio` (`:checked`), `indicator`, `dot` |
+| `ButtonGroup` | `selection` (`none`, `single`, `multiple`), `selected-index`, `selected-values` (comma-separated), `orientation`; `ButtonGroupItem` children with `text`, `value`, `enabled` | `click`, `value-changed` | `ButtonGroupItem` (`:checked`, `:hover`, `:focus`, `:disabled`) |
+| `TextArea` | `text`, `placeholder` | `value-changed` | `TextArea` (`selection-color`, `placeholder-color` properties) |
+| `PasswordInput` | `text`, `placeholder`, `mask-char` | `value-changed`, `submit` | `PasswordInput` (as `TextArea`) |
+| `NumberField` | `value`, `min`, `max`, `format`, `mixed` | `value-changed` | `NumberField` (as `TextArea`) |
+| `SearchField` | `text`, `placeholder` | `value-changed`, `submit` | `SearchField`, `SearchIcon`, `ClearButton` |
+| `ColorPicker` | `value` (hex), `alpha`, `mode` (`rgb`, `hsv`, `hsl`) | `value-changed` | `ColorPicker`, `ColorPopup`, `ColorArea`, `HueStrip`, `AlphaStrip`, `ColorField`, `ColorHex` |
+| `MultiDropdown` | `selected-values` (comma-separated), `placeholder`, `display-member`, `select-all-text`, `clear-text`; `items` binding or `Option` children | `value-changed` | as `Dropdown`, plus selected rows matching `:checked` |
+
+`SearchField` is a single-line text field with a leading search icon and a clear button that shows only while there is text. Cancel clears non-empty text and is claimed; with empty text it passes to the document, and Enter raises `submit`. `RadioGroup` and `ButtonGroup` are one tab stop: arrows along `orientation` move between items, and arrows across it leave the group. `NumberField` commits on Enter or focus loss and reverts text that is not a number; while `mixed` is set it shows a dash until a value is entered. A `PasswordInput` shows only its mask, and the Inspector never reads its text back. `ColorPicker` reads and writes `#rgb`, `#rgba`, `#rrggbb` and `#rrggbbaa`.
+
+Excalibur properties left out on purpose:
+
+- `Checkbox`: none.
+- `RadioGroup`: per-item content widgets and `classes`/`id` (items are text; use `class` and `name`).
+- `ButtonGroup`: per-item `Content` and the control-role semantics (items are text); `classes` and `id`.
+- `TextArea`, `PasswordInput`: `classes` and `id`; the brick adds `placeholder`, and `PasswordInput` adds `mask-char` and `submit`.
+- `NumberField`: `step` and `drag-sensitivity`; Excalibur accepts them but does not apply them.
+- `SearchField`: none beyond `classes` and `id`.
+- `ColorPicker`: `ColorPickerOptions`, the wheel and linear layouts, switching mode in the popup and HDR (one fixed area and strips, `mode` picks the channels).
+- `MultiDropdown`: `chips`, `mixed`, `comparer` and `maxVisibleItems` (the list scrolls by PSS; bound items compare by label).
 
 ## Render from the command line
 

@@ -32,6 +32,24 @@ public sealed class UiNavigationInputTests
         Assert.True(input.IsKeyPressed(GKey.Enter));
     }
 
+    /// <summary>The Menu key and the gamepad West button produce the context action that opens a context menu.</summary>
+    [Fact]
+    public void MenuKeyAndWestButtonRaiseTheContextAction()
+    {
+        var source = new BufferedInputSource();
+        var input = new UiNavigationInput(new EngineInputHandler(source), source);
+        source.PushKeyDown(Key.Menu);
+        input.BeginFrame(0.016f);
+        Assert.True(input.IsPressed(SemanticAction.Context));
+        input.BeginFrame(0.016f);
+        Assert.False(input.IsPressed(SemanticAction.Context));
+        source.PushKeyUp(Key.Menu);
+        input.BeginFrame(0.016f);
+        source.PushGamepadButtonDown(0, GamepadButton.West);
+        input.BeginFrame(0.016f);
+        Assert.True(input.IsPressed(SemanticAction.Context));
+    }
+
     /// <summary>The left stick uses the engine's positive-up convention and repeats on the UI clock.</summary>
     [Fact]
     public void StickUsesEngineAxesAndRepeatsAfterDelay()

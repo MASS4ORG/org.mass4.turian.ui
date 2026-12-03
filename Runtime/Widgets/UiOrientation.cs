@@ -25,6 +25,11 @@ static class UiModifiers
     public static readonly string[] Selected = ["selected"];
     public static readonly string[] Highlighted = ["highlighted"];
     public static readonly string[] SelectedHighlighted = ["selected", "highlighted"];
+    public static readonly string[] Checked = [StyleModifiers.Checked];
+    public static readonly string[] Mixed = [StyleModifiers.Mixed];
+
+    /// <summary>The state a choice control matches: <c>mixed</c> over <c>checked</c> over none.</summary>
+    public static string[] Choice(bool on, bool mixed) => mixed ? Mixed : on ? Checked : [];
 
     /// <summary>A part's length property in pixels, a percentage of <paramref name="basis"/>, or the basis itself.</summary>
     public static float PartLength(ResolvedStyle style, string property, float basis) =>

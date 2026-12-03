@@ -278,37 +278,155 @@ public sealed class UiMenuTests
         Assert.False(ui.IsColor(second, 5, 5, 0, 0, 255), "and it never paints at the origin");
     }
 
-    /// <summary>An open menu leaves focus alone until a navigation key moves it to the first row.</summary>
+    /// <summary>A menu opened by the pointer selects no row; one opened after a key press selects its first row.</summary>
     [Fact]
-    public void OpeningAMenuDoesNotFocusARowUntilAKeyIsPressed()
+    public void KeyboardOpenedMenuFocusesTheFirstRowAndPointerOpenedNone()
     {
-        var (ui, _, _) = Show(flyout);
+        var (pointer, _, _) = Show(flyout);
+        pointer.Frames(Idle, Idle, UiFrameHarness.Pointer(30, 20), UiFrameHarness.Pointer(30, 20));
+        Assert.Null(pointer.FocusedId);
 
-        ui.Frames(Idle, Idle, UiFrameHarness.Pointer(30, 20), UiFrameHarness.Pointer(30, 20));
+        var (ui, model, _) = Show(flyout);
+        model.Open = false;
+        ui.Frames(Idle, Key(GKey.Down), Idle);
         Assert.Null(ui.FocusedId);
 
-        ui.Frames(Key(GKey.Down), Idle);
+        model.Open = true;
+        ui.Frames(Idle, Idle, Idle);
         Assert.NotNull(ui.FocusedId);
     }
 
-    /// <summary>A menu opened from the gamepad focuses its first row on the first Down.</summary>
+    /// <summary>A menu opened from the gamepad focuses its first row as it opens.</summary>
     [Fact]
-    public void GamepadOpenedMenuFocusesTheFirstRowOnDown()
+    public void GamepadOpenedMenuFocusesTheFirstRowOnOpen()
     {
-        var (ui, _, _) = Show(flyout);
+        var (ui, model, _) = Show(flyout);
+        model.Open = false;
         var pad = ui.UseGamepad();
         ui.Frames(Idle, Idle);
-        Assert.Null(ui.FocusedId);
 
         pad.Press(SemanticAction.Down);
         ui.Frame(Idle);
         pad.Release();
-        ui.Frame(Idle);
+        model.Open = true;
+        ui.Frames(Idle, Idle);
 
         Assert.NotNull(ui.FocusedId);
     }
 
-    /// <summary>Entering a submenu by click then Enter works while the pointer stays put; moving it leaves keyboard mode.</summary>
+    const string contextArea = """
+        <VisualElement name="area">
+          <Button name="b" />
+          <ContextMenu><MenuItem text="One" click="OnClick" /><MenuItem text="Two" click="OnOther" /></ContextMenu>
+        </VisualElement>
+        """;
+
+    static (UiFrameHarness Ui, FakeGamepad Pad, Counts Counts) OpenContextMenuWithGamepad()
+    {
+        var (ui, _, counts) = Show(contextArea);
+        var pad = ui.UseGamepad();
+        ui.Frames(Idle, Idle);
+        Assert.Equal("b", ui.FocusedId);
+        UiInputKit.Pad(ui, pad, SemanticAction.Context);
+        ui.Frames(Idle, Idle);
+        return (ui, pad, counts);
+    }
+
+    /// <summary>A right press opens a context menu with no row selected, so Enter runs no row.</summary>
+    [Fact]
+    public void PointerOpenedContextMenuSelectsNoRow()
+    {
+        var (ui, _, counts) = Show(contextArea);
+
+        ui.Frames(Idle, Idle, Press(20, 8, right: true), Idle, Idle, Key(GKey.Enter), Idle, Idle);
+
+        Assert.Equal(0, counts.Clicks);
+        Assert.Equal(0, counts.Other);
+    }
+
+    /// <summary>The context action focuses the first row and Accept runs it.</summary>
+    [Fact]
+    public void GamepadOpenedContextMenuRunsTheFirstItemOnAccept()
+    {
+        var (ui, pad, counts) = OpenContextMenuWithGamepad();
+
+        Assert.NotEqual("b", ui.FocusedId);
+        UiInputKit.Pad(ui, pad, SemanticAction.Accept);
+
+        Assert.Equal(1, counts.Clicks);
+        Assert.Equal(0, counts.Other);
+    }
+
+    /// <summary>Down and Up move between the rows of a context menu, wrapping.</summary>
+    [Fact]
+    public void ContextMenuRowsMoveWithDownAndUp()
+    {
+        var (ui, pad, counts) = OpenContextMenuWithGamepad();
+
+        UiInputKit.Pad(ui, pad, SemanticAction.Down);
+        UiInputKit.Pad(ui, pad, SemanticAction.Down);
+        UiInputKit.Pad(ui, pad, SemanticAction.Up);
+        UiInputKit.Pad(ui, pad, SemanticAction.Accept);
+
+        Assert.Equal(1, counts.Other);
+        Assert.Equal(0, counts.Clicks);
+    }
+
+    /// <summary>Cancel closes the context menu and focus returns to the element that had it.</summary>
+    [Fact]
+    public void CancelClosesTheContextMenuAndReturnsFocus()
+    {
+        var (ui, pad, counts) = OpenContextMenuWithGamepad();
+
+        UiInputKit.Pad(ui, pad, SemanticAction.Cancel);
+        ui.Frames(Idle, Idle);
+
+        Assert.Equal("b", ui.FocusedId);
+        UiInputKit.Pad(ui, pad, SemanticAction.Accept);
+        Assert.Equal(0, counts.Clicks);
+    }
+
+    /// <summary>A key-opened flyout focuses its first row, and Enter or Accept runs it.</summary>
+    [Fact]
+    public void KeyboardAndGamepadOpenedFlyoutRunTheFirstItemOnAccept()
+    {
+        var (keys, keysModel, keysCounts) = Show(flyout);
+        keysModel.Open = false;
+        keys.Frames(Idle, Key(GKey.Down), Idle);
+        keysModel.Open = true;
+        keys.Frames(Idle, Idle, Key(GKey.Enter), Idle, Idle);
+        Assert.Equal(1, keysCounts.Clicks);
+
+        var (ui, model, counts) = Show(flyout);
+        model.Open = false;
+        var pad = ui.UseGamepad();
+        ui.Frames(Idle, Idle);
+        UiInputKit.Pad(ui, pad, SemanticAction.Down);
+        model.Open = true;
+        ui.Frames(Idle, Idle);
+        UiInputKit.Pad(ui, pad, SemanticAction.Accept);
+        Assert.Equal(1, counts.Clicks);
+    }
+
+    /// <summary>A key-opened menu bar title selects its first row; a click selects none.</summary>
+    [Fact]
+    public void MenuBarTitleOpenedByKeySelectsTheFirstRow()
+    {
+        var (clicked, _, clickedCounts) = Show(bar);
+        clicked.Frames(Idle, Idle, Press(20, 10), Idle, Idle, Key(GKey.Enter), Idle, Idle);
+        Assert.Equal(0, clickedCounts.Clicks);
+
+        var (ui, _, counts) = Show(bar);
+        ui.Frames(Idle, Idle, Press(20, 10), Idle, Idle, Key(GKey.Escape), Idle);
+        ui.Frames(Key(GKey.Enter), Idle, Idle, Key(GKey.Enter), Idle, Idle);
+
+        Assert.Equal(1, counts.Clicks);
+    }
+
+    /// <summary>
+    /// Entering a submenu by click then Enter works while the pointer stays put; moving it over the menu leaves
+    /// keyboard mode, while moving it off the menu keeps it.
+    /// </summary>
     [Fact]
     public void ClickingASubmenuRowThenEnterActivatesItsFirstItem()
     {
@@ -323,8 +441,13 @@ public sealed class UiMenuTests
         Assert.Equal(1, counts.Clicks);
 
         var (moved, _, movedCounts) = Show(xml);
-        moved.Frames(at, at, Press(30, 20), at, Idle, Key(GKey.Enter), Idle, Idle);
+        var over = UiFrameHarness.Pointer(60, 20);
+        moved.Frames(at, at, Press(30, 20), at, over, Key(GKey.Enter), over, over);
         Assert.Equal(0, movedCounts.Clicks);
+
+        var (off, _, offCounts) = Show(xml);
+        off.Frames(at, at, Press(30, 20), at, Idle, Key(GKey.Enter), Idle, Idle);
+        Assert.Equal(1, offCounts.Clicks);
     }
 
     /// <summary>A submenu opens beside its parent row on hover and activates its own item.</summary>
@@ -375,7 +498,7 @@ public sealed class UiMenuTests
         var (ui, _, _) = Show("""
             <VisualElement name="area">
               <Button name="b" />
-              <ContextMenu><MenuItem text="One" /></ContextMenu>
+              <ContextMenu><MenuItem text="One" click="OnClick" /></ContextMenu>
             </VisualElement>
             """);
         var pad = ui.UseGamepad();

@@ -92,63 +92,96 @@ public sealed partial class UiRenderer
     {
         if (element.Instance is { } instance)
         {
-            if (ExpandInstance(instance) is { } expanded)
-            {
-                PrepareElement(expanded, widgets);
-            }
-            return;
+            PrepareInstance(instance, widgets);
         }
-
-        if (element.Repeat is { } repeat)
+        else if (element.Repeat is { } repeat)
         {
-            if (DataResolver?.Invoke(repeat.ItemsPath) is not IEnumerable items || items is string)
-            {
-                return;
-            }
-            foreach (var item in items)
-            {
-                repeatScope.Push((repeat.ItemAlias, item));
-                try
-                {
-                    foreach (var child in element.Children) { PrepareElement(child, widgets); }
-                }
-                finally { repeatScope.Pop(); }
-            }
+            PrepareRepeat(element, repeat, widgets);
+        }
+        else
+        {
+            PrepareTexts(element, widgets);
+            PrepareChildren(element, widgets);
+        }
+    }
+
+    void PrepareInstance(UiInstanceRef instance, UiWidgetSet widgets)
+    {
+        if (ExpandInstance(instance) is { } expanded)
+        {
+            PrepareElement(expanded, widgets);
+        }
+    }
+
+    void PrepareRepeat(UiElement element, UiRepeat repeat, UiWidgetSet widgets)
+    {
+        if (DataResolver?.Invoke(repeat.ItemsPath) is not IEnumerable items || items is string)
+        {
             return;
         }
 
+        foreach (var item in items)
+        {
+            repeatScope.Push((repeat.ItemAlias, item));
+            try
+            {
+                PrepareChildren(element, widgets);
+            }
+            finally
+            {
+                repeatScope.Pop();
+            }
+        }
+    }
+
+    void PrepareTexts(UiElement element, UiWidgetSet widgets)
+    {
         foreach (var attribute in TextAttributes(element, widgets))
         {
             PrepareValue(Attr(element, $"{attribute}-key"), TextSource(element, attribute));
         }
-        foreach (var child in element.Children) { PrepareElement(child, widgets); }
+    }
+
+    void PrepareChildren(UiElement element, UiWidgetSet widgets)
+    {
+        foreach (var child in element.Children)
+        {
+            PrepareElement(child, widgets);
+        }
     }
 
     /// <summary>
     /// The attributes of an element that hold player-facing text: every <c>[UiText]</c> property of its widget, the
-    /// <c>text</c> of any element (an option has no widget) and the <c>header</c> a <c>Tab</c> shows.
+    /// <c>text</c> of any element (an option has no widget) and the <c>header</c> a <c>Tab</c> shows. A widget whose
+    /// <c>text</c> property is not <c>[UiText]</c> holds what the player typed, which is never localized.
     /// </summary>
     static IEnumerable<string> TextAttributes(UiElement element, UiWidgetSet widgets)
     {
-        yield return "text";
+        var info = widgets.Find(element.Tag);
+        var names = new List<string>();
+        if (!HoldsTypedText(info))
+        {
+            names.Add("text");
+        }
+
         if (element.Tag == "Tab")
         {
-            yield return "header";
+            names.Add("header");
         }
 
-        if (widgets.Find(element.Tag) is not { } info)
+        if (info is not null)
         {
-            yield break;
+            names.AddRange(TextProperties(info));
         }
 
-        foreach (var property in info.Properties)
-        {
-            if (property.IsText && property.Attribute != "text")
-            {
-                yield return property.Attribute;
-            }
-        }
+        return names;
     }
+
+    static bool HoldsTypedText(UiWidgetInfo? info) =>
+        info?.Properties.Any(static p => p.Attribute == "text" && !p.IsText) == true;
+
+    static IEnumerable<string> TextProperties(UiWidgetInfo info) =>
+        info.Properties.Where(static p => p.IsText && p.Attribute != "text").Select(static p => p.Attribute);
 
     void PrepareValue(string? key, string? source)
     {

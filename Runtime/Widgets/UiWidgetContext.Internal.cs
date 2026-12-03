@@ -68,7 +68,8 @@ public sealed partial class UiWidgetContext
         IReadOnlyList<string>? modifiers = null, bool disabled = false, bool attributeSize = true,
         Action<LayoutNode>? configure = null)
     {
-        var node = Gui.StyledNode(el.Tag, classes ?? el.Classes, el.Name, modifiers: modifiers, disabled: disabled);
+        var node = Gui.StyledNode(el.Tag, classes ?? el.Classes, el.Name, modifiers: modifiers,
+            disabled: disabled || !renderer.IsEnabled(el));
         configure?.Invoke(node);
         if (attributeSize)
         {
@@ -84,6 +85,9 @@ public sealed partial class UiWidgetContext
         renderer.ReportBounds(Gui, el, node, null, tracksPointer);
 
     internal bool Activate(UiElement el) => renderer.Activate(Gui, el);
+
+    /// <summary>Whether another element, such as a radio of a group, is enabled by its own <c>enabled</c> attribute.</summary>
+    internal bool IsElementEnabled(UiElement el) => renderer.IsEnabled(el);
 
     /// <summary>Draws text with the style of another element, such as an option or a window title.</summary>
     internal void DrawLabel(UiElement styleSource, string text) => renderer.DrawLabel(Gui, styleSource, text);

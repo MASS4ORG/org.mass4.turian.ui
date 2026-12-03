@@ -136,7 +136,7 @@ public static class UiAttributeValue
         {
             value = member;
         }
-        else if (core == typeof(GuiColor) && UiValue.TryColor(text, out var color))
+        else if (core == typeof(GuiColor) && TryColor(text, out var color))
         {
             value = color;
         }
@@ -223,7 +223,10 @@ public static class UiAttributeValue
         return true;
     }
 
-    static string FormatColor(GuiColor color) => color.A == 255
-        ? $"#{color.R:x2}{color.G:x2}{color.B:x2}"
-        : $"#{color.R:x2}{color.G:x2}{color.B:x2}{color.A:x2}";
+    /// <summary>Reads hex colors, short spellings included, as Guinevere does and names or <c>rgb()</c> as PSS does.</summary>
+    static bool TryColor(string text, out GuiColor color) => text.StartsWith('#')
+        ? ColorText.TryParse(text, out color)
+        : UiValue.TryColor(text, out color);
+
+    static string FormatColor(GuiColor color) => ColorText.ToHex(color, alpha: color.A != 255);
 }

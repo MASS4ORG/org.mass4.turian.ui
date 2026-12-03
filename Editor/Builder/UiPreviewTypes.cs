@@ -53,16 +53,5 @@ public static class UiProjectPaths
     /// folder when it is not inside one.
     /// </summary>
     /// <param name="documentDirectory">Absolute folder of the <c>.ui</c> file.</param>
-    public static string ProjectRoot(string documentDirectory)
-    {
-        for (var directory = new DirectoryInfo(documentDirectory); directory is not null; directory = directory.Parent)
-        {
-            if (string.Equals(directory.Name, "Assets", StringComparison.OrdinalIgnoreCase))
-            {
-                return directory.Parent?.FullName ?? documentDirectory;
-            }
-        }
-
-        return documentDirectory;
-    }
+    public static string ProjectRoot(string documentDirectory) => UiAssetPaths.ProjectRoot(documentDirectory);
 }

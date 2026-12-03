@@ -1,3 +1,5 @@
+using System.Linq;
+
 namespace Turian.Editor.UI;
 
 /// <summary>
@@ -88,29 +90,29 @@ public sealed class UiDocumentAssetImporter : IAssetImporter
         }
 
         var baseDir = Path.GetDirectoryName(Path.GetFullPath(filePath)) ?? string.Empty;
+        var projectRoot = UiAssetPaths.ProjectRoot(baseDir);
 
-        foreach (var reference in CollectReferences(document))
+        foreach (var src in document.StyleSheets.Where(UiAssetPaths.LooksLikeFile))
         {
-            if (!LooksLikePath(reference))
-            {
-                continue;
-            }
+            Ensure(context, UiAssetPaths.Resolve(src, baseDir, projectRoot, documentFirst: true));
+        }
 
-            var absolute = Path.GetFullPath(Path.Combine(baseDir, reference));
-            if (File.Exists(absolute))
-            {
-                context.EnsureAsset(absolute);
-            }
+        foreach (var reference in CollectAttributeReferences(document).Where(UiAssetPaths.LooksLikeFile))
+        {
+            Ensure(context, UiAssetPaths.Resolve(reference, baseDir, projectRoot, documentFirst: false));
         }
     }
 
-    static IEnumerable<string> CollectReferences(UiDocument document)
+    static void Ensure(IAssetImportContext context, string? absolute)
     {
-        foreach (var src in document.StyleSheets)
+        if (absolute is not null)
         {
-            yield return src;
+            context.EnsureAsset(absolute);
         }
+    }
 
+    static IEnumerable<string> CollectAttributeReferences(UiDocument document)
+    {
         foreach (var element in document.Elements())
         {
             foreach (var attribute in PathAttributes)
@@ -122,9 +124,4 @@ public sealed class UiDocumentAssetImporter : IAssetImporter
             }
         }
     }
-
-    static bool LooksLikePath(string value) =>
-        !value.StartsWith('{')                                            // not a binding expression
-        && !value.StartsWith("asset://", StringComparison.OrdinalIgnoreCase)
-        && value.Contains('.', StringComparison.Ordinal);                 // has an extension
 }

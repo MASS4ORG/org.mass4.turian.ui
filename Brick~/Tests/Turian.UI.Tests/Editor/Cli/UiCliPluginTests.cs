@@ -62,4 +62,26 @@ public sealed class UiCliPluginTests : IDisposable
             .Parse(["ui", "--file", document, "--data", """{ "Score": 3 }""", "--out", inline]).Invoke());
         Assert.True(File.Exists(inline));
     }
+
+    /// <summary>The selected project is where project-relative stylesheet paths start, as in the game.</summary>
+    [Fact]
+    public void CommandResolvesStylesFromTheSelectedProject()
+    {
+        Directory.CreateDirectory(Path.Combine(folder, "Content"));
+        Directory.CreateDirectory(Path.Combine(folder, "Docs"));
+        File.WriteAllText(Path.Combine(folder, "Content", "theme.pss"),
+            ".panel { width = expand; height = expand; background-color = #00ff00; }");
+        var document = Path.Combine(folder, "Docs", "panel.ui");
+        File.WriteAllText(document, """<UI><Style src="Content/theme.pss" /><VisualElement class="panel" /></UI>""");
+        var output = Path.Combine(folder, "panel.png");
+        var command = Assert.Single(new UiCliPlugin()
+            .CreateCommands(new CliPluginContext("unused", folder, NullLogger.Instance))).Command;
+
+        var exit = new RootCommand { command }
+            .Parse(["ui", "--file", document, "--width", "40", "--height", "40", "--out", output]).Invoke();
+
+        Assert.Equal(0, exit);
+        using var bitmap = SKBitmap.Decode(File.ReadAllBytes(output));
+        Assert.Equal(SKColors.Lime, bitmap.GetPixel(20, 20));
+    }
 }

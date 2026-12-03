@@ -14,7 +14,7 @@ public static partial class UiWidgetCatalog
     /// <summary>Tags the document grammar owns: they are not widgets, and the renderer never reports them as unknown.</summary>
     static readonly HashSet<string> structuralTags = new(StringComparer.Ordinal)
     {
-        "Style", "Template", "Instance", "Repeat", "Bindings", "Tooltip", "Tab", "Option",
+        "Style", "Template", "Instance", "Repeat", "Bindings", "Tooltip", "Tab", "Option", "Radio", "ButtonGroupItem",
     };
 
     static readonly object gate = new();

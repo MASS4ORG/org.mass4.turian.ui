@@ -45,6 +45,9 @@ sealed class UiFrameHarness
     /// <summary>The renderer under test.</summary>
     public UiRenderer Renderer { get; }
 
+    /// <summary>Supplies each frame's build action instead of <see cref="Renderer"/>, as a host that picks it per frame.</summary>
+    public Func<Action<Gui>>? Build { get; init; }
+
     /// <summary>The clock the Gui reads; advanced by <see cref="ManualClock.Step"/> before each frame.</summary>
     public ManualClock Clock { get; } = new();
 
@@ -78,12 +81,13 @@ sealed class UiFrameHarness
 
         navigation?.BeginFrame(Clock.Step, gui.Focus.IsTextInputFocused);
         gui.Input = input ?? (IInputHandler?)navigation ?? Pointer(-1, -1);
+        var build = Build?.Invoke() ?? Renderer.Render;
         gui.SetStage(Pass.Pass1Build);
         gui.BeginFrame(canvas, font, font);
-        Renderer.Render(gui);
+        build(gui);
         gui.CalculateLayout();
         gui.SetStage(Pass.Pass2Render);
-        Renderer.Render(gui);
+        build(gui);
         gui.Render();
         gui.EndFrame();
         navigation?.EndFrame();
