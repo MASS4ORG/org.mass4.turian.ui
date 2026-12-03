@@ -2,6 +2,11 @@
 
 In-game UI built on Guinevere: `.ui` documents, stylesheets, data binding, and screen or world-space panels.
 
+## Screenshots
+
+![Widget showcase: buttons, tabs, inputs, sliders and scrolling in the dark theme](Brick~/Presentation/screenshot-1.png)
+![The same showcase with the light style sheet applied](Brick~/Presentation/screenshot-2.png)
+
 Licensed under MPL-2.0. Version and engine compatibility are in `package.json`.
 
 ## Install

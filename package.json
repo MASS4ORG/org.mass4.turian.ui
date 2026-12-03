@@ -7,6 +7,13 @@
   "license": "MPL-2.0",
   "categories": ["turian:ui"],
   "keywords": ["ui", "guinevere"],
+  "presentation": {
+    "images": [
+      { "path": "cover.png", "caption": "In-game UI: Documents, style sheets and panels for games" },
+      { "path": "screenshot-1.png", "caption": "Widget showcase: buttons, tabs, inputs, sliders and scrolling in the dark theme" },
+      { "path": "screenshot-2.png", "caption": "The same showcase with the light style sheet applied" }
+    ]
+  },
   "dependencies": {
     "org.mass4.turian.vulkan": "builtin:org.mass4.turian.vulkan",
     "org.mass4.turian.ddd": "^1.0.0"
