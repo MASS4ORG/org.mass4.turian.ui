@@ -231,13 +231,25 @@ public sealed partial class UiManager : IUiPresenter
         found.Clear();
         Collect(root, found);
 
-        var viewProjection = frame.Camera.GetViewMatrix() * frame.Camera.GetProjectionMatrix();
+        var quads = new List<WorldUiQuad>();
+        var hasViewProjection = false;
+        var viewProjection = default(Matrix4x4);
         var pointer = inputSource?.MousePosition ?? Vector2.Zero;
         var viewport = new Vector2(frame.Width, frame.Height);
-
-        var quads = new List<WorldUiQuad>();
         foreach (var panel in found.Where(panel => panel.Mode == UiRenderMode.WorldSpace && IsDrawable(panel)))
         {
+            if (!IsSceneCameraAttached(frame.Camera))
+            {
+                DiagnoseChange("world-camera", "detached; skipping world panels");
+                break;
+            }
+
+            if (!hasViewProjection)
+            {
+                viewProjection = frame.Camera.GetViewMatrix() * frame.Camera.GetProjectionMatrix();
+                hasViewProjection = true;
+            }
+
             var pw = Math.Max(1, panel.PanelSize.X);
             var ph = Math.Max(1, panel.PanelSize.Y);
             var wp = GetOrCreateWorldPanel(panel.Id, pw, ph);
@@ -323,6 +335,9 @@ public sealed partial class UiManager : IUiPresenter
             throw;
         }
     }
+
+    static bool IsSceneCameraAttached(ICamera camera) =>
+        camera is not CameraComponent component || component.IsAttached;
 
     static bool WithinRange(UiRaycasterComponent raycaster, ICamera camera, Node panelNode)
     {

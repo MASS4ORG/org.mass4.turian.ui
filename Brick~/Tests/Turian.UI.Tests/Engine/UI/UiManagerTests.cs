@@ -100,6 +100,50 @@ public sealed class UiManagerTests : IClassFixture<VulkanFixture>, IDisposable
         Assert.Empty(manager.RenderWorldPanels(root, Frame()));
     }
 
+    /// <summary>No eligible world panels means the scene camera is never queried.</summary>
+    [Fact]
+    public void RenderWorldPanels_NoEligiblePanels_DoesNotReadCameraMatrices()
+    {
+        Assert.SkipUnless(fixture.Available, fixture.SkipReason);
+
+        using var manager = new UiManager(fixture.Vulkan);
+        var camera = new CameraComponent();
+
+        Assert.Empty(manager.RenderWorldPanels(new Node(), new WorldUiFrame(camera, 1, 1, 0f)));
+    }
+
+    /// <summary>A panel callback that detaches the camera prevents later panels from reading it.</summary>
+    [Fact]
+    public void RenderWorldPanels_SkipsRemainingPanelsWhenCameraIsDetached()
+    {
+        Assert.SkipUnless(fixture.Available, fixture.SkipReason);
+
+        using var manager = new UiManager(fixture.Vulkan);
+        var camera = new CameraComponent();
+        Action detachCamera = static () => { };
+        var (root, _) = Scene(new UiDocumentComponent
+        {
+            Mode = UiRenderMode.WorldSpace,
+            OnBuild = _ => detachCamera(),
+        });
+        var later = new Node { Name = "LaterPanel" };
+        later.AddComponent(new UiDocumentComponent
+        {
+            Mode = UiRenderMode.WorldSpace,
+            OnBuild = static _ => { },
+        });
+        later.Parent = root;
+        root.Children.Add(later);
+        root.AddComponent(camera);
+        root.Children[0].AddComponent(new UiRaycasterComponent { MaxDistance = 5f });
+        detachCamera = () => root.RemoveComponent(camera);
+
+        var quads = manager.RenderWorldPanels(root, new WorldUiFrame(camera, 256, 256, 0.016f));
+
+        Assert.Single(quads);
+        Assert.False(camera.IsAttached);
+    }
+
     /// <summary>A <c>.ui</c> document panel resolves once, binds its controller and ticks it every frame.</summary>
     [Fact]
     public void RenderOverlay_ResolvesDocumentPanels()

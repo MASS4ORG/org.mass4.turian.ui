@@ -6,12 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [2.40] - 2026-12-03
 
-- Added: runtime style sheets with `UiController.StyleSheets`; sheet changes restyle a panel in place.
-- Added: starter text and items for elements added in the UI builder.
-- Added: CLI ui --data mocks asset:// data asset bindings by their identity #440.
+- Added: runtime style sheets with `UiController.StyleSheets`.
+- Added: starter text and items.
+- Added: CLI ui --data mocks `asset://` #440.
 - Added: several Guinevere widgets #425.
 - Added: popup, dialog, menu and toast widgets #426.
 - Added: public widget contract #423.
+- Fixed: skip world UI when its scene camera is detached.
 
 ## [2.3.0] - 2026-12-01
 
