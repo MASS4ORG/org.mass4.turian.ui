@@ -19,10 +19,14 @@ public sealed class UiHierarchyModel
     readonly List<TreeItem> rows = [];
     UiSourceTree? builtFor;
     int builtRender = -1;
+    string? builtFilter;
     List<UiNodeId>? synced;
 
     /// <summary>Expansion and selection of the tree control; every row starts open.</summary>
     public TreeViewState State { get; } = new() { MultiSelect = true, DefaultExpandedDepth = int.MaxValue };
+
+    /// <summary>Text the rows are narrowed to by label, with the matches' ancestors; empty shows every row.</summary>
+    public string Filter { get; set; } = string.Empty;
 
     /// <summary>The flattened rows, parents before their children.</summary>
     public IReadOnlyList<TreeItem> Rows => rows;
@@ -49,32 +53,28 @@ public sealed class UiHierarchyModel
             .Select(static group => (group.Key, (IReadOnlyList<string>)[.. group.Select(static widget => widget.Tag)]))];
 
     /// <summary>
-    /// Appends an element with a fresh <c>id</c> as the last child of another, with the starter content that keeps a
-    /// new control from being blank or unlabeled. It is one undo step.
+    /// Adds an element with a fresh <c>id</c> as a child of another, with the starter content that keeps a new control
+    /// from being blank or unlabeled. It is one undo step.
     /// </summary>
     /// <param name="session">The document.</param>
     /// <param name="parent">The element to add to.</param>
     /// <param name="tag">The tag of the new element.</param>
-    public static void AddChild(UiBuilderSession session, UiNodeId parent, string tag)
+    /// <param name="index">The position among the children; the last one when null.</param>
+    /// <returns>The new element, or null when it was refused.</returns>
+    public static UiNodeId? AddChild(UiBuilderSession session, UiNodeId parent, string tag, int? index = null)
     {
         ArgumentNullException.ThrowIfNull(session);
         if (session.Tree.Find(parent) is not { } element)
         {
-            return;
+            return null;
         }
 
-        var index = element.Elements.Count();
+        var at = index ?? element.Elements.Count();
         var id = Guid.NewGuid().ToString("D");
         var starter = UiStarterContent.For(tag);
-        if (starter.Children.Count == 0)
-        {
-            session.InsertElement(parent, index, tag, [("id", id), .. starter.Attributes]);
-        }
-        else
-        {
-            session.InsertFragment(parent, index,
-                starter.ToXml(tag, id, session.Tree.IndentUnit, session.Tree.NewLine));
-        }
+        return starter.Children.Count == 0
+            ? session.InsertElement(parent, at, tag, [("id", id), .. starter.Attributes])
+            : session.InsertFragment(parent, at, starter.ToXml(tag, id, session.Tree.IndentUnit, session.Tree.NewLine));
     }
 
     /// <summary>The text of a row: the tag, then <c>#name</c> and <c>.class</c> when present.</summary>
@@ -103,20 +103,54 @@ public sealed class UiHierarchyModel
     /// <param name="tree">The source tree.</param>
     /// <param name="dim">Label color of configuration and unrendered elements.</param>
     /// <param name="preview">The preview that tells which elements it drew, or null to mark none.</param>
+    /// <param name="filter">Text the labels must contain, ignoring case, with the matches' ancestors; empty shows all.</param>
     public static List<TreeItem> Flatten(UiSourceTree tree, Guinevere.Color? dim = null,
-        UiPreviewSession? preview = null)
+        UiPreviewSession? preview = null, string? filter = null)
     {
         ArgumentNullException.ThrowIfNull(tree);
+        var shown = Matching(tree, filter);
         var list = new List<TreeItem>(tree.Elements.Count);
         foreach (var element in tree.Elements)
         {
+            if (shown is not null && !shown.Contains(element.Id))
+            {
+                continue;
+            }
+
             var unrendered = IsUnrendered(element, preview);
+            var hasChildren = element.Elements.Any(child => shown is null || shown.Contains(child.Id));
             list.Add(new TreeItem(RowId(element.Id), Label(element) + (unrendered ? NotRendered : string.Empty),
-                UiSourcePositions.Depth(element) - 1, element.Elements.Any(), Tag: element.Id,
+                UiSourcePositions.Depth(element) - 1, hasChildren, Tag: element.Id,
                 Tint: unrendered || Structural.Contains(element.LocalName) ? dim : null));
         }
 
         return list;
+    }
+
+    // The matches of a filter and their ancestors; null when the text is empty and every element shows.
+    static HashSet<UiNodeId>? Matching(UiSourceTree tree, string? filter)
+    {
+        var text = filter?.Trim();
+        if (string.IsNullOrEmpty(text))
+        {
+            return null;
+        }
+
+        var shown = new HashSet<UiNodeId>();
+        foreach (var element in tree.Elements)
+        {
+            if (!Label(element).Contains(text, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            for (UiSourceNode? node = element; node is UiSourceElement current; node = node.Parent)
+            {
+                shown.Add(current.Id);
+            }
+        }
+
+        return shown;
     }
 
     /// <summary>
@@ -178,13 +212,14 @@ public sealed class UiHierarchyModel
     {
         ArgumentNullException.ThrowIfNull(session);
         var render = preview?.RenderCount ?? -1;
-        if (!ReferenceEquals(builtFor, session.Tree) || builtRender != render)
+        if (!ReferenceEquals(builtFor, session.Tree) || builtRender != render || builtFilter != Filter)
         {
             var treeChanged = !ReferenceEquals(builtFor, session.Tree);
             builtFor = session.Tree;
             builtRender = render;
+            builtFilter = Filter;
             rows.Clear();
-            rows.AddRange(Flatten(session.Tree, dim, preview));
+            rows.AddRange(Flatten(session.Tree, dim, preview, Filter));
             if (treeChanged)
             {
                 synced = null;
@@ -207,9 +242,16 @@ public sealed class UiHierarchyModel
     public IReadOnlyList<UiNodeId>? PullSelection()
     {
         var ids = new List<UiNodeId>();
+        if (Filter.Length > 0)
+        {
+            // Selected elements the filter hides keep their selection, since the tree has no row to show them with.
+            var shown = rows.Select(static row => row.Id).ToHashSet(StringComparer.Ordinal);
+            ids.AddRange((synced ?? []).Where(id => !shown.Contains(RowId(id))));
+        }
+
         foreach (var row in State.SelectedIds)
         {
-            if (TryParse(row, out var id))
+            if (TryParse(row, out var id) && !ids.Contains(id))
             {
                 ids.Add(id);
             }

@@ -19,6 +19,7 @@ public sealed partial class UiPreviewSession : IDisposable
     readonly List<UiPreviewDiagnostic> diagnostics = [];
     readonly List<UiElementBounds> bounds = [];
     readonly Dictionary<UiNodeId, List<Rect>> byId = [];
+    readonly Dictionary<UiNodeId, List<UiElementLayout>> layoutsById = [];
     List<UiSheetLocation> sheets = [];
     UiSourceTree? renderedTree;
     SKImage? image;
@@ -114,6 +115,11 @@ public sealed partial class UiPreviewSession : IDisposable
     /// <param name="id">The element.</param>
     public IReadOnlyList<Rect> RectsOf(UiNodeId id) => byId.TryGetValue(id, out var rects) ? rects : [];
 
+    /// <summary>The resolved layout values of each rectangle in <see cref="RectsOf"/>, in the same order.</summary>
+    /// <param name="id">The element.</param>
+    public IReadOnlyList<UiElementLayout> LayoutsOf(UiNodeId id) =>
+        layoutsById.TryGetValue(id, out var layouts) ? layouts : [];
+
     /// <inheritdoc />
     public void Dispose()
     {
@@ -154,6 +160,7 @@ public sealed partial class UiPreviewSession : IDisposable
         AddDataDiagnostic();
         bounds.Clear();
         byId.Clear();
+        layoutsById.Clear();
         RenderCount++;
 
         UiDocument document;
@@ -174,14 +181,16 @@ public sealed partial class UiPreviewSession : IDisposable
         }
 
         var captured = new List<(UiElement Element, Rect Rect, Rect? Clip)>();
+        var layouts = new List<UiElementLayout>();
         try
         {
-            var renderer = CreateRenderer(document, captured, tree);
+            var renderer = CreateRenderer(document, captured, layouts, tree);
             var png = UiImageRenderer.RenderPng(gui =>
             {
                 if (gui.Pass == Pass.Pass1Build)
                 {
                     captured.Clear();
+                    layouts.Clear();
                 }
 
                 renderer.Render(gui);
@@ -197,7 +206,7 @@ public sealed partial class UiPreviewSession : IDisposable
             return;
         }
 
-        MapBounds(tree, captured);
+        MapBounds(tree, captured, layouts);
     }
 
     void Fail(string message, int line, int column)
@@ -206,7 +215,8 @@ public sealed partial class UiPreviewSession : IDisposable
         diagnostics.Add(new UiPreviewDiagnostic(UiPreviewSeverity.Error, message, line, column));
     }
 
-    UiRenderer CreateRenderer(UiDocument document, List<(UiElement, Rect, Rect?)> captured, UiSourceTree tree)
+    UiRenderer CreateRenderer(UiDocument document, List<(UiElement, Rect, Rect?)> captured,
+        List<UiElementLayout> layouts, UiSourceTree tree)
     {
         var directory = Path.GetDirectoryName(session.Path ?? string.Empty);
         var baseDirectory = string.IsNullOrEmpty(directory) ? Environment.CurrentDirectory : directory;
@@ -219,6 +229,7 @@ public sealed partial class UiPreviewSession : IDisposable
             ImageResolver = src => Track(images.Resolve(src), src, "Image", missing),
             FontResolver = reference => Track(fonts.Resolve(reference), reference, "Font", missing),
             ElementBoundsSink = (element, rect, clip) => captured.Add((element, rect, clip)),
+            ElementLayoutSink = (_, layout) => layouts.Add(layout),
         };
         AddOverrides(renderer, UiSourcePositions.Index(tree));
         AddSheets(renderer, document, root, baseDirectory);
@@ -279,11 +290,15 @@ public sealed partial class UiPreviewSession : IDisposable
         }
     }
 
-    void MapBounds(UiSourceTree tree, List<(UiElement Element, Rect Rect, Rect? Clip)> captured)
+    void MapBounds(UiSourceTree tree, List<(UiElement Element, Rect Rect, Rect? Clip)> captured,
+        List<UiElementLayout> layouts)
     {
+        // The bounds and layout sinks fire once per drawing, in the same order, so entries pair by index.
+        Debug.Assert(captured.Count == layouts.Count);
         var index = UiSourcePositions.Index(tree);
-        foreach (var (element, rect, clip) in captured)
+        for (var i = 0; i < captured.Count; i++)
         {
+            var (element, rect, clip) = captured[i];
             var origin = element.SourceElement;
             if (rect.W <= 0 || rect.H <= 0 || !index.TryGetValue((origin.Line, origin.Column), out var source))
             {
@@ -300,9 +315,11 @@ public sealed partial class UiPreviewSession : IDisposable
             if (!byId.TryGetValue(source.Id, out var rects))
             {
                 byId[source.Id] = rects = [];
+                layoutsById[source.Id] = [];
             }
 
             rects.Add(visible);
+            layoutsById[source.Id].Add(layouts[i]);
         }
     }
 }

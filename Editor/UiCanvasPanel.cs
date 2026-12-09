@@ -1,9 +1,10 @@
 using System.Linq;
+using System.Numerics;
 using Gaya.Sdk;
 
 namespace Turian.Editor.UI;
 
-/// <summary>The live preview of one UI document, which picks elements and sizes the preview.</summary>
+/// <summary>The live preview of one UI document, which picks elements, pans and zooms, and shows rulers and guides.</summary>
 /// <param name="workspace">The open tabs.</param>
 /// <param name="documentId">The id of the panel's document.</param>
 public sealed partial class UiCanvasPanel(AssetWorkspace workspace, string documentId)
@@ -13,7 +14,12 @@ public sealed partial class UiCanvasPanel(AssetWorkspace workspace, string docum
     public const string PanelId = "turian.ui.canvas";
 
     Rect canvasArea;
+    Rect viewport;
     UiNodeId? hovered;
+    bool focused;
+
+    // Set while a navigation or guide gesture owns this frame's pointer, so the press does not also pick.
+    bool consumed;
 
     /// <summary>Whether the editor of the preview data is open under the preview.</summary>
     internal bool DataOpen { get; set; }
@@ -36,21 +42,41 @@ public sealed partial class UiCanvasPanel(AssetWorkspace workspace, string docum
         using (gui.Node(-1, -1, "ui/canvas").Expand().Direction(Axis.Vertical).Gap(Theme.Scale(Theme.Spacing)).Enter())
         {
             var preview = open.Preview;
-            using (gui.Node(-1, -1, "ui/canvas/area").Expand().AlignContentX(0.5f).AlignContentY(0.5f).Enter())
+            using (gui.Node(-1, -1, "ui/canvas/area").Expand().Enter())
             {
                 if (gui.Pass == Pass.Pass2Render)
                 {
                     canvasArea = gui.CurrentNode.Rect;
+                    consumed = false;
                 }
 
-                if (open.Views.View.Zoom > 0)
+                var inset = Inset(open);
+                var size = new Vector2(Math.Max(0, canvasArea.W - inset), Math.Max(0, canvasArea.H - inset));
+                viewport = new Rect(canvasArea.X + inset, canvasArea.Y + inset, size.X, size.Y);
+                if (preview.Image is { Width: > 0, Height: > 0 } image)
                 {
-                    gui.Scroll();
-                }
+                    if (gui.Pass == Pass.Pass2Render)
+                    {
+                        GuideDrag(gui, open, image);
+                        Resize(gui, open, image);
+                    }
 
-                if (preview.Image is { } image)
-                {
-                    Surface(gui, open, image);
+                    using (gui.Node(size.X, size.Y, "ui/canvas/viewport").Absolute(inset, inset).Enter())
+                    {
+                        // The clip keeps the surface inside the viewport, clear of the rulers.
+                        gui.ClipContent();
+                        if (gui.Pass == Pass.Pass2Render)
+                        {
+                            Navigate(gui, open, image);
+                        }
+
+                        Surface(gui, open, image);
+                    }
+
+                    if (inset > 0)
+                    {
+                        Rulers(gui, open, image, inset);
+                    }
                 }
             }
 
@@ -98,13 +124,26 @@ public sealed partial class UiCanvasPanel(AssetWorkspace workspace, string docum
         }
     }
 
+    // The ruler strips take a band along the top and left edges of the canvas area, only while they show.
+    float Inset(UiWorkspaceDocument open) => open.Views.View.RulersVisible ? Theme.Scale(RulerThickness) : 0f;
+
+    // The preview's rectangle in viewport coordinates, which the pan, zoom and rulers all read.
+    Rect Placed(UiWorkspaceDocument open, SKImage image) => UiCanvasGeometry.Place(image.Width, image.Height,
+        new Rect(0, 0, viewport.W, viewport.H), open.Views.View.Zoom, new Vector2(open.Views.View.PanX, open.Views.View.PanY));
+
+    // The same rectangle in screen coordinates, for the rulers and guides that sit outside the viewport.
+    Rect ScreenPlaced(UiWorkspaceDocument open, SKImage image)
+    {
+        var local = Placed(open, image);
+        return new Rect(viewport.X + local.X, viewport.Y + local.Y, local.W, local.H);
+    }
+
     void Surface(Gui gui, UiWorkspaceDocument open, SKImage image)
     {
-        var fit = UiCanvasGeometry.Place(image.Width, image.Height, new Rect(0, 0, canvasArea.W, canvasArea.H),
-            open.Views.View.Zoom);
-        var width = Math.Max(fit.W, 1);
-        var height = Math.Max(fit.H, 1);
-        using (gui.Node(width, height, "ui/canvas/surface").Enter())
+        var local = Placed(open, image);
+        var width = Math.Max(local.W, 1);
+        var height = Math.Max(local.H, 1);
+        using (gui.Node(width, height, "ui/canvas/surface").Absolute(local.X, local.Y).Enter())
         {
             var interactable = gui.GetInteractable();
             if (gui.Pass == Pass.Pass2Render)
@@ -113,13 +152,14 @@ public sealed partial class UiCanvasPanel(AssetWorkspace workspace, string docum
                 hovered = interactable.OnHover() && pointer is { } point
                     ? open.Preview.HitTest(point.X, point.Y)
                     : null;
-                if (interactable.OnClick())
+                if (interactable.OnClick() && !consumed)
                 {
-                    Pick(open, hovered, CtrlHeld(gui));
+                    Pick(open, hovered, CtrlHeld(gui.Input));
                 }
             }
 
             gui.Image(image, width, height);
+            PaletteDrop(gui, open, image.Width);
 
             // A later child draws over the image; primitives of the surface itself would sit beneath it.
             using (gui.Node(width, height, "ui/canvas/overlay").Absolute(0, 0).Enter())
@@ -127,7 +167,10 @@ public sealed partial class UiCanvasPanel(AssetWorkspace workspace, string docum
                 if (gui.Pass == Pass.Pass2Render)
                 {
                     DrawOutlines(gui, open, gui.CurrentNode.Rect, image.Width);
+                    DrawGuides(gui, open, gui.CurrentNode.Rect, image.Width);
                 }
+
+                ResizeHandles(gui, open, new Rect(0, 0, width, height), image.Width);
             }
         }
     }
@@ -159,6 +202,12 @@ public sealed partial class UiCanvasPanel(AssetWorkspace workspace, string docum
 
     void DrawOutlines(Gui gui, UiWorkspaceDocument open, Rect placed, float imageWidth)
     {
+        // The layout bands come first, so the outlines draw over them.
+        if (open.Views.View.LayoutOverlays)
+        {
+            DrawLayoutOverlays(gui, open, placed, imageWidth);
+        }
+
         if (hovered is { } hover && !open.Session.Selection.Contains(hover))
         {
             foreach (var rect in open.Preview.RectsOf(hover))
@@ -177,7 +226,7 @@ public sealed partial class UiCanvasPanel(AssetWorkspace workspace, string docum
         }
     }
 
-    static bool CtrlHeld(Gui gui) =>
-        gui.Input.IsKeyDown(KeyboardKey.LeftControl) || gui.Input.IsKeyDown(KeyboardKey.RightControl)
-        || gui.Input.IsKeyDown(KeyboardKey.LeftSuper) || gui.Input.IsKeyDown(KeyboardKey.RightSuper);
+    static bool CtrlHeld(IInputHandler input) =>
+        input.IsKeyDown(KeyboardKey.LeftControl) || input.IsKeyDown(KeyboardKey.RightControl)
+        || input.IsKeyDown(KeyboardKey.LeftSuper) || input.IsKeyDown(KeyboardKey.RightSuper);
 }

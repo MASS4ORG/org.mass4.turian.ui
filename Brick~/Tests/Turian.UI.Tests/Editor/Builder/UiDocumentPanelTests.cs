@@ -80,7 +80,7 @@ public sealed class UiDocumentPanelTests : IDisposable
         Assert.NotEqual(Guid.Empty, id);
 
         driver.Click(panel, "treeview/row5", GMouseButton.Right);
-        driver.Click(panel, "ui/hierarchy/menu/v0/i3");
+        driver.Click(panel, "ui/hierarchy/menu/v0/i8");
         Assert.Null(document.Session.Tree.Find(child.Id));
 
         tab.History.Undo();
@@ -136,6 +136,32 @@ public sealed class UiDocumentPanelTests : IDisposable
         Assert.Equal(untouched, (one.Views.View.Width, one.Views.View.Height));
         Assert.False(one.Session.IsDirty);
         Assert.False(two.Session.IsDirty);
+    }
+
+    /// <summary>A palette longer than its panel scrolls with the wheel, and an entry in its lower half still takes a click.</summary>
+    [Fact]
+    public void PaletteListScrollsAndItsLowerEntriesTakeClicks()
+    {
+        var (_, document, _) = project.Open("a.ui", UiDocumentProject.Source);
+        var panel = new UiPalettePanel(Workspace, document.Id);
+        driver.Draw(panel);
+        driver.Draw(panel);
+        var list = driver.Node("ui/palette/list").Rect;
+        var last = driver.Nodes()
+            .Where(static node => node.Id.Contains("ui/palette/entry/", StringComparison.Ordinal) && node.Rect.H > 0)
+            .Last();
+        Assert.True(last.Rect.Y > list.Y + list.H, "the last entry starts below the visible list");
+
+        driver.Input.MousePosition.Returns(new Vector2(list.X + (list.W / 2), list.Y + (list.H / 2)));
+        driver.Input.MouseWheelDelta.Returns(-30f);
+        driver.Draw(panel);
+        driver.Input.MouseWheelDelta.Returns(0f);
+        driver.Draw(panel);
+        Assert.True(driver.Node(last.Id).Rect.Y < list.Y + list.H, "the wheel brings the last entry into view");
+
+        var before = document.Session.Tree.Elements.Count;
+        driver.Click(panel, last.Id);
+        Assert.Equal(before + 1, document.Session.Tree.Elements.Count);
     }
 
     /// <summary>Clicking an element in the preview selects it, control adds to it and empty space clears it.</summary>

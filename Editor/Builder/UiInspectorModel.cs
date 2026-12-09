@@ -55,7 +55,6 @@ public sealed partial class UiInspectorModel : IInspectorSource
             return new InspectorSchema(UiHierarchyModel.Label(element), properties);
         }
 
-        // An id of its own keeps the draft out of a selection of several elements, which has no Add button.
         properties.Add(new InspectorProperty($"turian.ui.new-attribute.{subject.Key}", "New Attribute", typeof(string),
             () => subject.NewAttribute, value => subject.NewAttribute = value as string ?? string.Empty)
         {

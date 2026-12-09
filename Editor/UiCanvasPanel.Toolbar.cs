@@ -6,6 +6,9 @@ namespace Turian.Editor.UI;
 
 public sealed partial class UiCanvasPanel
 {
+    // Five rows: the size, the zoom, the rulers, the layout overlays and the data.
+    const float SettingsHeight = 200f;
+
     bool diagnosticsOpen;
 
     bool settingsOpen;
@@ -14,6 +17,7 @@ public sealed partial class UiCanvasPanel
     /// <inheritdoc />
     public void RenderHeader(Gui gui, PanelHeaderContext context)
     {
+        focused = context.IsFocused;
         using (gui.Node(Theme.Scale(Theme.HeaderHeight), -1, $"{context.PanelId}/settings")
                    .ExpandHeight().AlignContentX(0.5f).AlignContentY(0.5f).Enter())
         {
@@ -29,7 +33,7 @@ public sealed partial class UiCanvasPanel
             {
                 var anchor = gui.CurrentNode.Rect;
                 var width = Theme.Scale(220f);
-                var height = Theme.Scale(120f);
+                var height = Theme.Scale(SettingsHeight);
                 var screen = gui.RootNode!.Rect;
                 settingsPosition = new Vector2(
                     Math.Clamp(anchor.X, screen.X, Math.Max(screen.X, screen.X + screen.W - width)),
@@ -46,7 +50,7 @@ public sealed partial class UiCanvasPanel
             }
 
             gui.Popup(ref settingsOpen, () => Settings(gui, open), title: "Canvas", position: settingsPosition)
-                .Width(Theme.Scale(220f)).Height(Theme.Scale(120f));
+                .Width(Theme.Scale(220f)).Height(Theme.Scale(SettingsHeight));
         }
     }
 
@@ -55,6 +59,10 @@ public sealed partial class UiCanvasPanel
         var view = open.Views.View;
         Tool(gui, open, $"Resolution: {view.Width}x{view.Height}", "size", 190f, () => NextSize(open));
         Tool(gui, open, $"Zoom: {UiViewSizes.ZoomLabel(view.Zoom)}", "zoom", 190f, () => NextZoom(open));
+        Tool(gui, open, view.RulersVisible ? "Rulers: On" : "Rulers: Off", "rulers", 190f,
+            () => open.Views.SetRulers(!open.Views.View.RulersVisible));
+        Tool(gui, open, view.LayoutOverlays ? "Layout overlays: On" : "Layout overlays: Off", "overlays", 190f,
+            () => open.Views.SetLayoutOverlays(!open.Views.View.LayoutOverlays));
         Tool(gui, open, DataOpen ? "Hide Data (Ctrl+Shift+D)" : "Show Data (Ctrl+Shift+D)",
             "data", 190f, () =>
             {

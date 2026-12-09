@@ -67,8 +67,8 @@ public sealed class UiLivePluginTests : IDisposable
 
         var lifetime = new UiLivePlugin().Activate(Context(services));
 
-        Assert.Equal(["dock turian.ui", "panel turian.ui.hierarchy", "panel turian.ui.canvas", "workspace turian.ui"],
-            trace);
+        Assert.Equal(["dock turian.ui", "panel turian.ui.hierarchy", "panel turian.ui.palette", "panel turian.ui.canvas",
+            "workspace turian.ui"], trace);
         Assert.All(panels.Values, static panel => Assert.Equal(["turian.ui"], panel.DocumentKinds));
         Assert.Equal(PanelPlacement.Left, panels[UiHierarchyPanel.PanelId].DefaultPlacement);
         Assert.Equal(PanelPlacement.Center, panels[UiCanvasPanel.PanelId].DefaultPlacement);
@@ -82,8 +82,8 @@ public sealed class UiLivePluginTests : IDisposable
         lifetime.Dispose();
         lifetime.Dispose();
 
-        Assert.Equal(["no workspace turian.ui", "no panel turian.ui.canvas", "no panel turian.ui.hierarchy",
-            "no dock turian.ui"], trace);
+        Assert.Equal(["no workspace turian.ui", "no panel turian.ui.canvas", "no panel turian.ui.palette",
+            "no panel turian.ui.hierarchy", "no dock turian.ui"], trace);
         Assert.Empty(registry.Kinds);
         Assert.DoesNotContain(creation.Kinds, static kind => kind.MenuPath == "UI Document");
     }
@@ -176,8 +176,9 @@ public sealed class UiLivePluginTests : IDisposable
 
         Assert.Throws<InvalidOperationException>(() => new UiLivePlugin().Activate(Context(services)));
 
-        Assert.Equal(["dock turian.ui", "panel turian.ui.hierarchy", "panel turian.ui.canvas",
-            "no panel turian.ui.canvas", "no panel turian.ui.hierarchy", "no dock turian.ui"], trace);
+        Assert.Equal(["dock turian.ui", "panel turian.ui.hierarchy", "panel turian.ui.palette", "panel turian.ui.canvas",
+            "no panel turian.ui.canvas", "no panel turian.ui.palette", "no panel turian.ui.hierarchy", "no dock turian.ui"],
+            trace);
     }
 
     /// <summary>The host uses the studio's services and keeps one view store per project.</summary>

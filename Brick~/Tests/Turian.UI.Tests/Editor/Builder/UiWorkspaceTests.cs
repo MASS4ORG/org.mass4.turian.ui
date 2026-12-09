@@ -115,18 +115,18 @@ public sealed class UiWorkspaceTests : IDisposable
         Assert.Equal("200%", UiViewSizes.ZoomLabel(2f));
     }
 
-    /// <summary>A fixed zoom scales the image from the area's corner; zero fits it, and an empty image has no size.</summary>
+    /// <summary>A fixed zoom centers the image in the area, zero fits it, and an empty image has no size.</summary>
     [Fact]
     public void CanvasGeometry_PlacesAtAFixedZoomOrFits()
     {
         var area = new Rect(10, 20, 400, 300);
 
-        var scaled = UiCanvasGeometry.Place(400, 200, area, 0.5f);
-        var fitted = UiCanvasGeometry.Place(800, 600, area, 0f);
+        var scaled = UiCanvasGeometry.Place(400, 200, area, 0.5f, Vector2.Zero);
+        var fitted = UiCanvasGeometry.Place(800, 600, area, 0f, new Vector2(50, 50));
 
-        Assert.Equal((10f, 20f, 200f, 100f), (scaled.X, scaled.Y, scaled.W, scaled.H));
+        Assert.Equal((110f, 120f, 200f, 100f), (scaled.X, scaled.Y, scaled.W, scaled.H));
         Assert.Equal((400f, 300f), (fitted.W, fitted.H));
-        Assert.Equal(0f, UiCanvasGeometry.Place(0, 0, area, 2f).W, 0.001f);
+        Assert.Equal(0f, UiCanvasGeometry.Place(0, 0, area, 2f, Vector2.Zero).W, 0.001f);
     }
 
     /// <summary>The view lives only in the workspace state: the document bytes and the project files never change.</summary>

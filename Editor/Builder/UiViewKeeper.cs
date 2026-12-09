@@ -37,6 +37,47 @@ public sealed class UiViewKeeper(UiBuilderSession session, UiPreviewSession prev
     public void SetZoom(float zoom)
     {
         View.Zoom = UiDocumentViews.CleanZoom(zoom);
+        if (View.Zoom <= 0f)
+        {
+            View.PanX = 0f;
+            View.PanY = 0f;
+        }
+
+        changed = true;
+    }
+
+    /// <summary>Changes the canvas pan, which only a fixed zoom uses, and remembers it for the document.</summary>
+    /// <param name="x">Horizontal offset from the centered place, in screen pixels.</param>
+    /// <param name="y">Vertical offset from the centered place, in screen pixels.</param>
+    public void SetPan(float x, float y)
+    {
+        View.PanX = x;
+        View.PanY = y;
+        changed = true;
+    }
+
+    /// <summary>Replaces the canvas guides and remembers them; a guide edit never changes the document.</summary>
+    /// <param name="guides">The guides, in preview pixels.</param>
+    public void SetGuides(IReadOnlyList<UiGuide> guides)
+    {
+        ArgumentNullException.ThrowIfNull(guides);
+        View.Guides = [.. guides];
+        changed = true;
+    }
+
+    /// <summary>Shows or hides the canvas rulers and remembers it for the document.</summary>
+    /// <param name="visible">Whether the rulers show.</param>
+    public void SetRulers(bool visible)
+    {
+        View.RulersVisible = visible;
+        changed = true;
+    }
+
+    /// <summary>Shows or hides the layout overlays and remembers it for the document.</summary>
+    /// <param name="visible">Whether the padding, margin and gap bands show.</param>
+    public void SetLayoutOverlays(bool visible)
+    {
+        View.LayoutOverlays = visible;
         changed = true;
     }
 

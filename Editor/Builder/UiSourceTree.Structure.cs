@@ -81,53 +81,16 @@ public sealed partial class UiSourceTree
         }
     }
 
-    /// <summary>Inserts a copy of an element right after it.</summary>
+    /// <summary>Inserts a copy of an element right after it, with fresh ids and references among the copies rebound.</summary>
     public UiEdit DuplicateElement(UiNodeId id)
     {
         var element = RequireClosed(id);
         if (element.Parent is not UiSourceElement parent) { throw new InvalidOperationException("The root element cannot be duplicated."); }
         var siblings = parent.Elements.ToList();
+        var copies = Elements.Skip(element.Index).Take(element.SubtreeSize).ToArray();
+        var block = Rebind(copies, element.Span.Start, Slice(element.Span), freshNames: false);
         return InsertEdit("Duplicate " + element.Name, parent, siblings, siblings.IndexOf(element) + 1,
-            DuplicateSource(element), LineIndent(element.Span.Start), element.SubtreeSize);
-    }
-
-    string DuplicateSource(UiSourceElement element)
-    {
-        var descendants = Elements.Skip(element.Index).Take(element.SubtreeSize).ToArray();
-        var identities = new Dictionary<Guid, Guid>();
-        var replacements = new List<(UiSpan Span, string Value)>();
-        foreach (var child in descendants)
-        {
-            if (child.Attribute("id") is { } attribute && Guid.TryParse(attribute.Value, out var old) && old != Guid.Empty)
-            {
-                var fresh = Guid.NewGuid();
-                identities.TryAdd(old, fresh);
-                replacements.Add((attribute.ValueSpan, fresh.ToString("D")));
-            }
-        }
-
-        if (identities.Count == 0)
-        {
-            return Slice(element.Span);
-        }
-
-        foreach (var attribute in descendants.SelectMany(static child => child.Attributes))
-        {
-            if (attribute.Name is ("focus-left" or "focus-right" or "focus-up" or "focus-down" or "focus-next" or "focus-previous")
-                && attribute.Value.StartsWith("id:", StringComparison.Ordinal)
-                && Guid.TryParse(attribute.Value.AsSpan(3), out var id) && identities.TryGetValue(id, out var fresh))
-            {
-                replacements.Add((attribute.ValueSpan, $"id:{fresh:D}"));
-            }
-        }
-
-        var copy = new StringBuilder(Slice(element.Span));
-        foreach (var (span, value) in replacements.OrderByDescending(static edit => edit.Span.Start))
-        {
-            var start = span.Start - element.Span.Start;
-            copy.Remove(start, span.Length).Insert(start, value);
-        }
-        return copy.ToString();
+            block, LineIndent(element.Span.Start), element.SubtreeSize);
     }
 
     /// <summary>Wraps an element in a new parent element that takes its place.</summary>

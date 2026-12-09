@@ -136,34 +136,44 @@ sealed class PanelDriver : IDisposable
         Input.MousePosition.Returns(new Vector2(-1));
         Input.GetTypedCharacters().Returns(string.Empty);
         gui = new Gui { Input = Input };
+        gui.Platform.Register<IClipboard>(Clipboard);
     }
 
     public IInputHandler Input { get; } = Substitute.For<IInputHandler>();
 
-    public void Draw(IPanel panel)
+    /// <summary>The clipboard the panels copy to and paste from.</summary>
+    public MemoryClipboard Clipboard { get; } = new();
+
+    public void Draw(params IPanel[] panels)
     {
         gui.SetStage(Pass.Pass1Build);
         gui.BeginFrame(surface.Canvas, font, font);
-        DrawPanel(panel);
+        DrawPanels(panels);
         gui.CalculateLayout();
         gui.SetStage(Pass.Pass2Render);
-        DrawPanel(panel);
+        DrawPanels(panels);
         gui.Render();
         gui.EndFrame();
     }
 
-    void DrawPanel(IPanel panel)
+    void DrawPanels(IPanel[] panels)
     {
-        using (gui.Node().Expand().Direction(Axis.Vertical).Enter())
+        using (gui.Node().Expand().Direction(Axis.Horizontal).Enter())
         {
-            if (panel is UiCanvasPanel)
+            foreach (var panel in panels)
             {
-                using (gui.Node(-1, 30).ExpandWidth().Direction(Axis.Horizontal).Enter())
+                using (gui.Node().Expand().Direction(Axis.Vertical).Enter())
                 {
-                    panel.RenderHeader(gui, new(UiCanvasPanel.PanelId, "Canvas", default, true, null!));
+                    if (panel is UiCanvasPanel)
+                    {
+                        using (gui.Node(-1, 30).ExpandWidth().Direction(Axis.Horizontal).Enter())
+                        {
+                            panel.RenderHeader(gui, new(UiCanvasPanel.PanelId, "Canvas", default, true, null!));
+                        }
+                    }
+                    panel.Render(gui);
                 }
             }
-            panel.Render(gui);
         }
     }
 
@@ -199,22 +209,38 @@ sealed class PanelDriver : IDisposable
     }
 
     /// <summary>Drags between two positions without a click at the destination.</summary>
-    public void Drag(IPanel panel, Vector2 from, Vector2 to)
+    public void Drag(IPanel panel, Vector2 from, Vector2 to) => Drag([panel], from, to);
+
+    /// <summary>Drags between two positions while every panel is drawn, so a drop can land in any of them.</summary>
+    public void Drag(IPanel[] panels, Vector2 from, Vector2 to)
     {
         Input.MousePosition.Returns(from);
-        Draw(panel);
+        Draw(panels);
         Input.IsMouseButtonPressed(GMouseButton.Left).Returns(true);
         Input.IsMouseButtonDown(GMouseButton.Left).Returns(true);
-        Draw(panel);
+        Draw(panels);
         Input.IsMouseButtonPressed(GMouseButton.Left).Returns(false);
         Input.MousePosition.Returns(to);
-        Draw(panel);
-        Draw(panel);
+        Draw(panels);
+        Draw(panels);
         Input.IsMouseButtonDown(GMouseButton.Left).Returns(false);
-        Draw(panel);
-        Draw(panel);
+        Draw(panels);
+        Draw(panels);
     }
 
     /// <inheritdoc />
     public void Dispose() => surface.Dispose();
+}
+
+/// <summary>A clipboard that keeps its text in memory.</summary>
+sealed class MemoryClipboard : IClipboard
+{
+    /// <summary>The text on the clipboard.</summary>
+    public string Text { get; private set; } = string.Empty;
+
+    /// <inheritdoc />
+    public string GetClipboardText() => Text;
+
+    /// <inheritdoc />
+    public void SetClipboardText(string text) => Text = text;
 }

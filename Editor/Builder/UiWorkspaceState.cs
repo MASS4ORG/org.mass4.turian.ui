@@ -19,6 +19,21 @@ public sealed class UiDocumentView
     /// <summary>Canvas scale: 0 fits the preview into the canvas, anything else is a fixed factor.</summary>
     public float Zoom { get; set; }
 
+    /// <summary>Horizontal offset of the preview from its centered place, in screen pixels; zero while fitting.</summary>
+    public float PanX { get; set; }
+
+    /// <summary>Vertical offset of the preview from its centered place, in screen pixels; zero while fitting.</summary>
+    public float PanY { get; set; }
+
+    /// <summary>Whether the canvas shows rulers along its top and left edges.</summary>
+    public bool RulersVisible { get; set; } = true;
+
+    /// <summary>Whether the canvas draws padding, margin and gap bands of the selected and hovered elements.</summary>
+    public bool LayoutOverlays { get; set; } = true;
+
+    /// <summary>The guides placed on the canvas, in preview pixels.</summary>
+    public List<UiGuide> Guides { get; set; } = [];
+
     /// <summary>Paths of the hierarchy rows the user collapsed; every other row is open.</summary>
     public List<string> Collapsed { get; set; } = [];
 
@@ -33,17 +48,28 @@ public sealed class UiDocumentView
 static class UiDocumentViews
 {
     public static float CleanZoom(float zoom) =>
-        float.IsFinite(zoom) && zoom > 0.001f ? Math.Clamp(zoom, 0.1f, 8f) : 0f;
+        float.IsFinite(zoom) && zoom > 0.001f ? Math.Clamp(zoom, UiViewSizes.MinZoom, UiViewSizes.MaxZoom) : 0f;
 
-    public static UiDocumentView Clean(UiDocumentView view) => new()
+    public static UiDocumentView Clean(UiDocumentView view)
     {
-        Width = view.Width,
-        Height = view.Height,
-        Zoom = CleanZoom(view.Zoom),
-        Collapsed = [.. (view.Collapsed ?? []).Where(static path => path is not null)],
-        Selected = [.. (view.Selected ?? []).Where(static path => path is not null)],
-        Data = view.Data ?? string.Empty,
-    };
+        var zoom = CleanZoom(view.Zoom);
+        return new()
+        {
+            Width = view.Width,
+            Height = view.Height,
+            Zoom = zoom,
+            PanX = zoom > 0f ? Finite(view.PanX) : 0f,
+            PanY = zoom > 0f ? Finite(view.PanY) : 0f,
+            RulersVisible = view.RulersVisible,
+            LayoutOverlays = view.LayoutOverlays,
+            Guides = [.. (view.Guides ?? []).Where(static guide => float.IsFinite(guide.Position))],
+            Collapsed = [.. (view.Collapsed ?? []).Where(static path => path is not null)],
+            Selected = [.. (view.Selected ?? []).Where(static path => path is not null)],
+            Data = view.Data ?? string.Empty,
+        };
+    }
+
+    static float Finite(float value) => float.IsFinite(value) ? value : 0f;
 }
 
 /// <summary>The preview size presets and canvas zoom steps the toolbar cycles through.</summary>
@@ -58,6 +84,17 @@ public static class UiViewSizes
 
     /// <summary>The canvas scales: fit to the canvas, then fixed factors.</summary>
     public static readonly float[] ZoomSteps = [0f, 0.5f, 1f, 2f];
+
+    /// <summary>The smallest fixed canvas scale.</summary>
+    public const float MinZoom = 0.1f;
+
+    /// <summary>The largest fixed canvas scale.</summary>
+    public const float MaxZoom = 8f;
+
+    /// <summary>A canvas scale multiplied by a factor and kept within <see cref="MinZoom"/> and <see cref="MaxZoom"/>.</summary>
+    /// <param name="scale">The current scale in screen pixels per preview pixel.</param>
+    /// <param name="factor">The multiplier, above one to zoom in.</param>
+    public static float Scaled(float scale, float factor) => Math.Clamp(scale * factor, MinZoom, MaxZoom);
 
     /// <summary>The preset after the one matching a size; a size that is no preset moves to the first.</summary>
     /// <param name="width">Current width.</param>

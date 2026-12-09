@@ -5,7 +5,8 @@ namespace Turian.Editor.UI;
 
 /// <summary>
 /// Contributes the UI builder to the running studio while the brick's editor code is loaded: the <c>.ui</c> document
-/// kind with its Hierarchy and Canvas panels, the Inspector source of elements and the asset browser's Create entries.
+/// kind with its Hierarchy, Palette and Canvas panels and their shortcuts, the Inspector source of elements and the asset
+/// browser's Create entries.
 /// </summary>
 public sealed class UiLivePlugin : ILivePlugin
 {
@@ -38,12 +39,17 @@ public sealed class UiLivePlugin : ILivePlugin
         context.DocumentKinds.Register(new DocumentKind(UiDocumentKind.KindId, UiDocumentKind.KindTitle));
         contributions.Add(() => context.DocumentKinds.Remove(UiDocumentKind.KindId));
 
+        var shortcuts = services.GetService<IShortcutService>();
         context.Panels.Register(PanelDescriptor.ForDocuments(UiHierarchyPanel.PanelId, "Hierarchy",
-            PanelPlacement.Left, kinds, (_, document) => new UiHierarchyPanel(workspace, document.Id)));
+            PanelPlacement.Left, kinds, (_, document) => new UiHierarchyPanel(workspace, document.Id, shortcuts)));
         contributions.Add(() => context.Panels.Remove(UiHierarchyPanel.PanelId));
+        context.Panels.Register(PanelDescriptor.ForDocuments(UiPalettePanel.PanelId, "Palette",
+            PanelPlacement.Left, kinds, (_, document) => new UiPalettePanel(workspace, document.Id, shortcuts)));
+        contributions.Add(() => context.Panels.Remove(UiPalettePanel.PanelId));
         context.Panels.Register(PanelDescriptor.ForDocuments(UiCanvasPanel.PanelId, "Canvas",
             PanelPlacement.Center, kinds, (_, document) => new UiCanvasPanel(workspace, document.Id)));
         contributions.Add(() => context.Panels.Remove(UiCanvasPanel.PanelId));
+        contributions.Add(UiStructureShortcuts.Register(context));
 
         contributions.Add(services.GetRequiredService<InspectorSourceCatalog>().Add(new UiInspectorModel()).Dispose);
         contributions.Add(services.GetRequiredService<AssetCreationCatalog>().Add(new UiAssetCreation()).Dispose);

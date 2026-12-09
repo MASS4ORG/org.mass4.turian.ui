@@ -4,6 +4,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+- Added: palette panel #430 #431
+
 ## [2.40] - 2026-12-03
 
 - Added: runtime style sheets with `UiController.StyleSheets`.

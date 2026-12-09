@@ -19,6 +19,9 @@ public abstract class UiDocumentPanel(AssetWorkspace workspace, string documentI
     /// <summary>The id of the panel’s document.</summary>
     protected string DocumentId => documentId;
 
+    /// <summary>The panel's document as of the last frame, or null while it is closed.</summary>
+    protected UiWorkspaceDocument? Document => document is { IsDisposed: false } open ? open : null;
+
     /// <inheritdoc />
     public void Render(Gui gui)
     {

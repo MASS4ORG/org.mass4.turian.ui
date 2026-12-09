@@ -52,6 +52,12 @@ public sealed partial class UiRenderer
     public Action<UiElement, Rect, Rect?>? ElementBoundsSink { get; set; }
 
     /// <summary>
+    /// Receives each element's resolved layout values (padding, margin, gap, direction and size kinds), in the same
+    /// order and for the same elements as <see cref="ElementBoundsSink"/>. Null by default, so no values are read.
+    /// </summary>
+    public Action<UiElement, UiElementLayout>? ElementLayoutSink { get; set; }
+
+    /// <summary>
     /// Chooses the shown page of a <c>Tabs</c> element instead of its own state, or null to keep it: a tool shows
     /// content the running document would hide. Null by default.
     /// </summary>
@@ -357,6 +363,7 @@ public sealed partial class UiRenderer
     void ReportToSinks(Gui gui, UiElement el, LayoutNode node, UiWidget? widget)
     {
         ElementBoundsSink?.Invoke(el, node.Rect, clip);
+        ElementLayoutSink?.Invoke(el, UiElementLayout.From(node));
         var painted = PaintedBoundsSink is not null && IsPainted(gui, el, widget);
         if (painted)
         {
@@ -366,6 +373,7 @@ public sealed partial class UiRenderer
         if (instanceHost is var (host, expanded) && ReferenceEquals(el, expanded))
         {
             ElementBoundsSink?.Invoke(host, node.Rect, clip);
+            ElementLayoutSink?.Invoke(host, UiElementLayout.From(node));
             if (painted)
             {
                 PaintedBoundsSink!(host, node.Rect, clip);

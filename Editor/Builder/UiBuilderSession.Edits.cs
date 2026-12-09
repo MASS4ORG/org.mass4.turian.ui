@@ -17,6 +17,9 @@ public sealed partial class UiBuilderSession
     /// <summary>Renames an element.</summary>
     public bool RenameElement(UiNodeId id, string name) => Edit(t => t.Rename(id, name));
 
+    /// <summary>Sets an element's <c>name</c> and rewrites the references to the old name; refused when taken.</summary>
+    public bool RenameName(UiNodeId id, string name) => Edit(t => t.RenameName(id, name));
+
     /// <summary>Inserts a new element and selects it; returns its id, or null when refused.</summary>
     public UiNodeId? InsertElement(UiNodeId parent, int index, string name,
         IEnumerable<(string Name, string Value)>? attributes = null, string? text = null)
@@ -30,7 +33,9 @@ public sealed partial class UiBuilderSession
     public string? GetFragment(UiNodeId id) => tree.Find(id) is null ? null : tree.GetFragment(id);
 
     /// <summary>Deletes the elements (and their lines) as one undo step; selected descendants of others are skipped.</summary>
-    public bool DeleteElements(IEnumerable<UiNodeId> ids)
+    public bool DeleteElements(IEnumerable<UiNodeId> ids) => RemoveElements(ids, "Delete");
+
+    bool RemoveElements(IEnumerable<UiNodeId> ids, string label)
     {
         if (IsReadOnly) { LastError = ReadOnlyMessage; return false; }
         var found = ids.Select(tree.Find).OfType<UiSourceElement>().Distinct().ToList();
@@ -46,7 +51,7 @@ public sealed partial class UiBuilderSession
             LastError = exception.Message;
             return false;
         }
-        return !ReferenceEquals(working, tree) && Commit(working, "Delete", null, null);
+        return !ReferenceEquals(working, tree) && Commit(working, label, null, null);
     }
 
     /// <summary>Deletes one element.</summary>
@@ -95,10 +100,13 @@ public sealed partial class UiBuilderSession
     }
 
     bool Commit(UiSourceTree next, string label, string? key, UiNodeId? focus)
+        => CommitSelection(next, label, key, focus is { } one ? [one] : null);
+
+    bool CommitSelection(UiSourceTree next, string label, string? key, IReadOnlyList<UiNodeId>? select)
     {
         var before = new Snapshot(tree, [.. selection]);
         tree = next;
-        selection = [.. (focus is { } one ? [one] : selection).Where(id => tree.Find(id) is not null)];
+        selection = [.. (select ?? selection).Where(id => tree.Find(id) is not null)];
         LastError = null;
         Record(label, key, before);
         Touch();
