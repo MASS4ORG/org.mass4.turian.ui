@@ -119,6 +119,23 @@ public sealed class UiWidgetAssemblyTests : IDisposable
         Assert.Contains(UiWidgetCatalog.Diagnostics, d => d.Contains(tag) && d.Contains("AWidget"));
     }
 
+    /// <summary>A reload is newer by its load, whatever order the runtime lists the assemblies in.</summary>
+    [Fact]
+    public void ReloadOrderIgnoresTheListingOrder()
+    {
+        var id = WidgetAssemblies.Unique();
+        // The catalog stamps the loads it sees from its own initialization on, so it must start first.
+        _ = UiWidgetCatalog.Revision;
+        var olderPath = assemblies.Compile("v1", $"Listed{id}", WidgetAssemblies.ProbeSource($"Tag{id}", "Old", 1));
+        var newerPath = assemblies.Compile("v2", $"Listed{id}", WidgetAssemblies.ProbeSource($"Tag{id}", "New", 2));
+        var (older, _) = assemblies.Load(olderPath);
+        var (newer, _) = assemblies.Load(newerPath);
+        var listed = new[] { newer, older };
+
+        Assert.True(UiWidgetCatalog.LoadedAfter(newer, older, listed));
+        Assert.False(UiWidgetCatalog.LoadedAfter(older, newer, listed));
+    }
+
     static UiRenderer Frame(string body)
     {
         var frames = new UiFrameHarness(

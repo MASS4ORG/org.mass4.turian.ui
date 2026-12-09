@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
+using System.Threading;
 
 namespace Turian.Engine.UI;
 
@@ -21,11 +22,21 @@ public static partial class UiWidgetCatalog
     static readonly ConditionalWeakTable<AssemblyLoadContext, object> unloading = [];
     static readonly ConditionalWeakTable<AssemblyLoadContext, object> watched = [];
     static readonly object marker = new();
+    // GetAssemblies is not in load order, so loads are stamped here to order same-named reloads.
+    static readonly ConditionalWeakTable<Assembly, StrongBox<long>> loadOrder = [];
     static volatile bool dirty = true;
     static UiWidgetSet? current;
     static int revision;
+    static long loadCount;
 
-    static UiWidgetCatalog() => AppDomain.CurrentDomain.AssemblyLoad += static (_, _) => dirty = true;
+    static UiWidgetCatalog()
+    {
+        AppDomain.CurrentDomain.AssemblyLoad += static (_, args) =>
+        {
+            loadOrder.AddOrUpdate(args.LoadedAssembly, new StrongBox<long>(Interlocked.Increment(ref loadCount)));
+            dirty = true;
+        };
+    }
 
     /// <summary>The category of a widget whose <see cref="UiWidgetAttribute"/> names none.</summary>
     public const string DefaultCategory = "Other";

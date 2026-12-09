@@ -78,7 +78,7 @@ public static partial class UiWidgetCatalog
         var second = b.Type.Assembly;
         if (first != second && first.GetName().Name == second.GetName().Name)
         {
-            return Array.IndexOf(loaded, second) > Array.IndexOf(loaded, first) ? b : a;
+            return LoadedAfter(second, first, loaded) ? b : a;
         }
 
         if (first != second && References(second, first))
@@ -99,6 +99,20 @@ public static partial class UiWidgetCatalog
                         $"using {winner.Type.FullName}, ignoring {loser.Type.FullName}");
         return winner;
     }
+
+    /// <summary>
+    /// Whether <paramref name="second"/> was loaded after <paramref name="first"/>: by stamp if both have one.
+    /// </summary>
+    internal static bool LoadedAfter(Assembly second, Assembly first, Assembly[] loaded)
+    {
+        var (secondStamp, firstStamp) = (StampOf(second), StampOf(first));
+        return secondStamp != firstStamp
+            ? secondStamp > firstStamp
+            : Array.IndexOf(loaded, second) > Array.IndexOf(loaded, first);
+    }
+
+    /// <summary>The load order of an assembly; 0 when it was loaded before the catalog watched loads.</summary>
+    static long StampOf(Assembly assembly) => loadOrder.TryGetValue(assembly, out var stamp) ? stamp.Value : 0;
 
     static UiWidgetInfo? Describe(Type type, List<string> diagnostics)
     {
