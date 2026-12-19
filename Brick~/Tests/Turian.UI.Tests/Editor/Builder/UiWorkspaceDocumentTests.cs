@@ -339,7 +339,8 @@ public sealed class UiWorkspaceDocumentTests : IDisposable
         var path = project.Write("a.ui").Path;
         var history = new DocumentHistory();
         using var document = new UiWorkspaceDocument(
-            new DocumentOpenContext(path, Guid.NewGuid(), false, history), project.Host with { Importer = importer });
+            new DocumentOpenContext(path, Guid.NewGuid().ToString("D"), false, history),
+            project.Host with { Importer = importer });
         document.ExternalCheckInterval = TimeSpan.FromHours(1);
         File.WriteAllText(path, Changed(UiDocumentProject.Source));
         document.BeginFrame();

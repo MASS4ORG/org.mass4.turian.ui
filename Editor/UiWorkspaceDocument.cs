@@ -38,7 +38,7 @@ public sealed partial class UiWorkspaceDocument : IWorkspaceDocument
     {
         ArgumentNullException.ThrowIfNull(context);
         this.host = host ?? throw new ArgumentNullException(nameof(host));
-        Id = context.AssetId.ToString();
+        Id = context.DocumentId;
         openedReadOnly = context.IsReadOnly;
         Session = UiBuilderSession.Open(context.SourcePath, context.History);
         RefreshReadOnly();

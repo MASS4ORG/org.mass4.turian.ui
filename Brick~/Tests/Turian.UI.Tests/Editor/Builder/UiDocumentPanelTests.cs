@@ -382,7 +382,7 @@ public sealed class UiDocumentPanelTests : IDisposable
 
         public bool Disposed { get; private set; }
 
-        public string Id => context.AssetId.ToString();
+        public string Id => context.DocumentId;
 
         public string Kind => UiDocumentKind.KindId;
 
