@@ -78,6 +78,7 @@ public sealed class UiBrickTests : IDisposable
         var brick = Install(brickId);
         var pinned = Version.Parse(brick.Manifest.Nuget[package]);
         var assembly = anchor.Assembly.GetName().Name;
+        var referenceVersion = Truncate(anchor.Assembly.GetName().Version!);
 
         foreach (var path in BrickAssemblies.RuntimeAssemblies(brick).Concat(BrickAssemblies.EditorAssemblies(brick)))
         {
@@ -88,12 +89,15 @@ public sealed class UiBrickTests : IDisposable
                 var reference = metadata.GetAssemblyReference(handle);
                 if (metadata.GetString(reference.Name) == assembly)
                 {
-                    Assert.Equal(pinned, Truncate(reference.Version));
+                    Assert.Equal(referenceVersion, Truncate(reference.Version));
                 }
             }
         }
 
-        Assert.Equal(pinned, Truncate(anchor.Assembly.GetName().Version!));
+        var versionAttribute = CustomAttributeExtensions
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>(anchor.Assembly)!;
+        var informationalVersion = versionAttribute.InformationalVersion;
+        Assert.Equal(pinned.ToString(), informationalVersion.Split('+')[0]);
     }
 
     static Version Truncate(Version version) => new(version.Major, version.Minor, version.Build);

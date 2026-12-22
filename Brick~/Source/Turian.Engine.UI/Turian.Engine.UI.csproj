@@ -2,7 +2,7 @@
 
     <PropertyGroup>
         <Version>2.4.0</Version>
-        <TargetFramework>net10.0</TargetFramework>
+        <TargetFramework>net11.0</TargetFramework>
         <Nullable>enable</Nullable>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <ImplicitUsings>disable</ImplicitUsings>
@@ -16,8 +16,8 @@
 
     <ItemGroup>
         <!-- Exactly the versions package.json pins: the prebuilt assemblies must reference what games restore. -->
-        <PackageReference Include="MASS4.Guinevere" Version="[7.3.1]" Condition="'$(GuinevereLocalPath)' == ''" />
-        <PackageReference Include="MASS4.Guinevere.Styling" Version="[7.3.1]" Condition="'$(GuinevereLocalPath)' == ''"/>
+        <PackageReference Include="MASS4.Guinevere" Version="[7.7.0]" Condition="'$(GuinevereLocalPath)' == ''" />
+        <PackageReference Include="MASS4.Guinevere.Styling" Version="[7.7.0]" Condition="'$(GuinevereLocalPath)' == ''"/>
     </ItemGroup>
 
     <ItemGroup>

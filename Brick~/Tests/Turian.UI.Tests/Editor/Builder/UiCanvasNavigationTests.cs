@@ -1,4 +1,3 @@
-using Gaya.Sdk;
 
 namespace Turian.Tests;
 

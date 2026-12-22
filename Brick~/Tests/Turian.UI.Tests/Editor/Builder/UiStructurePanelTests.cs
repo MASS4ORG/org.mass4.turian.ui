@@ -1,4 +1,3 @@
-using Gaya.Sdk;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Turian.Tests;
@@ -349,7 +348,8 @@ public sealed class UiStructurePanelTests : IDisposable
         accessor.Panel(UiHierarchyPanel.PanelId).Returns(panel);
         using var services = new ServiceCollection().AddSingleton(shortcuts).AddSingleton(accessor).BuildServiceProvider();
         var context = new LivePluginContext(services, Substitute.For<IPanelRegistry>(), commands,
-            Substitute.For<IMenuRegistry>()) { DocumentKinds = Substitute.For<IDocumentKindRegistry>() };
+            Substitute.For<IMenuRegistry>())
+        { DocumentKinds = Substitute.For<IDocumentKindRegistry>() };
 
         var withdraw = UiStructureShortcuts.Register(context);
 
