@@ -3,7 +3,7 @@ namespace Turian.Tests;
 /// <summary>Hierarchy search, the selection that filtered rows keep, and the palette of widgets and templates.</summary>
 public sealed class UiHierarchyFilterTests
 {
-    const string Document = """
+    static readonly string Document = """
         <UI xmlns="https://turian.mass4.org/ui">
             <!-- lists -->
             <VisualElement name="root" class="a b">
@@ -14,7 +14,7 @@ public sealed class UiHierarchyFilterTests
             <Template name="Card"><VisualElement /></Template>
         </UI>
 
-        """;
+        """.Replace("\r\n", "\n", StringComparison.Ordinal);
 
     static UiBuilderSession Session() => UiBuilderSession.CreateInMemory(Document);
 

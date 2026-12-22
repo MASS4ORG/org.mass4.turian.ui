@@ -8,7 +8,7 @@ public sealed class UiStructureEditingTests
     const string GoLine = "        <Button name=\"go\" focus-left=\"title\" focus-right=\"#title\" "
         + "focus-up=\"id:6f1d2c3e-0000-4000-8000-0000000000ff\" />";
 
-    const string Panels = """
+    static readonly string Panels = """
         <UI xmlns="https://turian.mass4.org/ui">
             <VisualElement name="a">
                 <Label name="one" />
@@ -18,9 +18,9 @@ public sealed class UiStructureEditingTests
             <VisualElement name="b" />
         </UI>
 
-        """;
+        """.Replace("\r\n", "\n", StringComparison.Ordinal);
 
-    const string References = """
+    static readonly string References = """
         <UI xmlns="https://turian.mass4.org/ui" initial-focus="title">
             <!-- the header -->
             <VisualElement name="root">
@@ -32,13 +32,37 @@ public sealed class UiStructureEditingTests
             </VisualElement>
         </UI>
 
-        """;
+        """.Replace("\r\n", "\n", StringComparison.Ordinal);
 
     static string Join(params string[] lines) => string.Join("\n", lines);
 
     static UiBuilderSession Panel() => UiBuilderSession.CreateInMemory(Panels);
 
     static UiBuilderSession Refs() => UiBuilderSession.CreateInMemory(References);
+
+    /// <summary>Structure edits add line breaks using the source document's existing newline convention.</summary>
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void InsertAndMove_PreserveTheSourceNewlineStyle(string newline)
+    {
+        var source = string.Join(newline, "<UI>", "  <VisualElement name=\"a\">", "    <Label name=\"one\" />",
+            "  </VisualElement>", "  <VisualElement name=\"b\" />", "</UI>", "");
+        var session = UiBuilderSession.CreateInMemory(source);
+
+        Assert.True(session.MoveElements([session.Tree.Named("one")], session.Tree.Named("b"), 0));
+
+        Assert.Contains("</VisualElement>" + newline + "  <VisualElement name=\"b\">" + newline
+            + "    <Label name=\"one\" />", session.Source, StringComparison.Ordinal);
+        if (newline == "\n")
+        {
+            Assert.DoesNotContain('\r', session.Source);
+        }
+        else
+        {
+            Assert.DoesNotContain('\n', session.Source.Replace("\r\n", string.Empty, StringComparison.Ordinal));
+        }
+    }
 
     /// <summary>Duplicating several elements puts each copy after its original and selects the copies, in one step.</summary>
     [Fact]

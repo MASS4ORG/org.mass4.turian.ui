@@ -3,7 +3,7 @@ namespace Turian.Tests;
 /// <summary>Copy, cut and paste on the session: pure XML, one undo step each, fresh ids and rebound references.</summary>
 public sealed class UiClipboardTests
 {
-    const string Document = """
+    static readonly string Document = """
         <UI xmlns="https://turian.mass4.org/ui" initial-focus="title">
             <!-- the header -->
             <VisualElement name="root">
@@ -13,7 +13,7 @@ public sealed class UiClipboardTests
             </VisualElement>
         </UI>
 
-        """;
+        """.Replace("\r\n", "\n", StringComparison.Ordinal);
 
     const string Title = "<Label name=\"title\" text=\"Hi\" focus-right=\"title\" />";
     const string Go = "<Button name=\"go\" text=\"Go\" focus-left=\"title\" />";

@@ -83,7 +83,8 @@ public sealed class UiStyleSheetAssetImporterTests
 
             var ensured = new List<string>();
             var context = Substitute.For<IAssetImportContext>();
-            context.EnsureAsset(Arg.Do<string>(path => ensured.Add(Path.GetRelativePath(root, path))))
+            context.EnsureAsset(Arg.Do<string>(path =>
+                    ensured.Add(Path.GetRelativePath(root, path).Replace('\\', '/'))))
                 .Returns(Guid.NewGuid());
             Assert.Empty(new UiStyleSheetAssetImporter().CreateChildAssets(Guid.NewGuid(), source, context));
             return ensured;

@@ -18,7 +18,21 @@ sealed class BuilderTempDirectory : IDisposable
 
     public void Dispose()
     {
-        if (Directory.Exists(path)) { Directory.Delete(path, recursive: true); }
+        if (!Directory.Exists(path))
+        {
+            return;
+        }
+        var options = new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            AttributesToSkip = FileAttributes.ReparsePoint,
+        };
+        foreach (var entry in new DirectoryInfo(path).EnumerateFileSystemInfos("*", options))
+        {
+            entry.Attributes &= ~FileAttributes.ReadOnly;
+        }
+        new DirectoryInfo(path).Attributes &= ~FileAttributes.ReadOnly;
+        Directory.Delete(path, recursive: true);
     }
 }
 

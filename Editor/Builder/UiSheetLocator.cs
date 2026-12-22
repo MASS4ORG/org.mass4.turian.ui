@@ -60,35 +60,38 @@ public static class UiSheetLocator
                 return null;
             }
 
-            var exact = Path.Combine(current, segments[i]);
-            if (isFile ? File.Exists(exact) : Directory.Exists(exact))
-            {
-                current = exact;
-                continue;
-            }
-
-            var match = FindIgnoringCase(current, segments[i], isFile);
+            var match = FindEntry(current, segments[i], isFile, out var caseDiffers);
             if (match is null)
             {
                 return null;
             }
 
-            differs = true;
+            differs |= caseDiffers;
             current = match;
         }
 
         return segments.Length > 0 && File.Exists(current) ? current : null;
     }
 
-    static string? FindIgnoringCase(string directory, string name, bool file)
+    static string? FindEntry(string directory, string name, bool file, out bool caseDiffers)
     {
+        caseDiffers = false;
         if (!Directory.Exists(directory))
         {
             return null;
         }
 
         var entries = file ? Directory.EnumerateFiles(directory) : Directory.EnumerateDirectories(directory);
-        return entries.FirstOrDefault(entry => string.Equals(Path.GetFileName(entry), name,
+        var match = entries.FirstOrDefault(entry => string.Equals(Path.GetFileName(entry), name,
+            StringComparison.Ordinal));
+        if (match is not null)
+        {
+            return match;
+        }
+
+        match = entries.FirstOrDefault(entry => string.Equals(Path.GetFileName(entry), name,
             StringComparison.OrdinalIgnoreCase));
+        caseDiffers = match is not null;
+        return match;
     }
 }

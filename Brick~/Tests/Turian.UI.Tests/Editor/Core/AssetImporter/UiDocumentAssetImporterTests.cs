@@ -108,7 +108,8 @@ public sealed class UiDocumentAssetImporterTests
         _ = importer.CreateChildAssets(Guid.NewGuid(), source, context).ToList();
 
         Assert.Equal(
-            [Path.Combine(dir.Path, "Assets/Stage/theme.pss"), Path.Combine(dir.Path, "Assets/Textures/button.png")],
+            [Path.Combine(dir.Path, "Assets", "Stage", "theme.pss"),
+                Path.Combine(dir.Path, "Assets", "Textures", "button.png")],
             [.. context.Ensured.Order()]);
     }
 
