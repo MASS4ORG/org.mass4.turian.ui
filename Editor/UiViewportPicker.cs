@@ -45,6 +45,11 @@ public sealed class UiViewportPicker : IViewportPicker
             return false;
         }
 
+        if (panelNode is not null && pick.CanSelectNode?.Invoke(panelNode) == false)
+        {
+            return false;
+        }
+
         if (OpenDocument(documentId) is { } document
             && UiSourcePositions.Index(document.Session.Tree).TryGetValue(key, out var element))
         {

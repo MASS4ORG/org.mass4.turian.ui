@@ -320,6 +320,22 @@ public sealed class UiViewportPreviewPublisherTests : IDisposable
         Assert.Empty(project.Selection.Selection.Objects);
     }
 
+    /// <summary>Locked panel hits fall through without changing document or node selection.</summary>
+    [Fact]
+    public void LockedPanelHitsFallThrough()
+    {
+        var (_, document, _) = project.Open("a.ui");
+        var node = new Node();
+        var view = new SceneViewSettings();
+        view.SetLocked(node, true);
+        var pick = Pick() with { CanSelectNode = view.CanSelect };
+
+        Assert.False(Picker(Hit(IdOf(document), KeyOf(document, "title"), node)).TryPick(pick));
+        Assert.False(Picker(Hit(Guid.NewGuid(), (1, 1), node)).TryPick(pick));
+        Assert.Empty(document.Session.Selection);
+        Assert.Empty(project.Selection.Selection.Objects);
+    }
+
     /// <summary>A read-only document still selects, and selecting is no edit.</summary>
     [Fact]
     public void ReadOnlyDocumentsStillSelect()
