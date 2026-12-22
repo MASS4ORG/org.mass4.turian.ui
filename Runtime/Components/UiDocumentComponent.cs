@@ -113,6 +113,16 @@ public class UiDocumentComponent : Component
     /// <summary>How the panel's logical size tracks the framebuffer size (screen-space modes).</summary>
     public UiScaleMode ScaleMode { get; set; } = UiScaleMode.ConstantPixelSize;
 
+    /// <summary>
+    /// Lays a screen-space panel out inside the platform's safe area (clear of notches and system bars) instead of the
+    /// whole screen. Has no effect without a <see cref="SafeArea"/> service or before it knows the screen size.
+    /// </summary>
+    public bool FitToSafeArea { get; set; }
+
+    /// <summary>The safe-area service that supplies the insets for <see cref="FitToSafeArea"/>.</summary>
+    [InjectService(Optional = true), JsonIgnore, Hide]
+    public SafeAreaService? SafeArea { get; set; }
+
     /// <summary>Design resolution for <see cref="UiScaleMode.ScaleWithScreenSize"/>.</summary>
     public Int2 ReferenceResolution { get; set; } = new(1920, 1080);
 

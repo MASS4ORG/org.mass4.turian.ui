@@ -96,10 +96,10 @@ public sealed partial class UiManager : IUiPresenter
             .Select(panel =>
             {
                 var build = ResolveBuild(panel, deltaTime, out var renderer, screenSpace: true);
-                return (panel.Id, Build: build, Renderer: renderer);
+                return (panel.Id, Build: build, Renderer: renderer, Panel: panel);
             })
             .Where(layer => layer.Build is not null)
-            .Select(layer => (layer.Id, Build: layer.Build!, layer.Renderer))
+            .Select(layer => (layer.Id, Build: layer.Build!, layer.Renderer, layer.Panel))
             .ToList();
 
         if (builders.Count == 0)
@@ -134,7 +134,8 @@ public sealed partial class UiManager : IUiPresenter
                     for (var i = 0; i < builders.Count; i++)
                     {
                         overlayRuntime.Navigation.PointerOccluded = owner >= 0 && (i < owner || captured && i != owner);
-                        DrawLayer(gui, builders[i].Id, builders[i].Build, size, i);
+                        var area = LayerArea(builders[i].Panel, size);
+                        DrawLayer(gui, builders[i].Id, builders[i].Build, area.Size, i, area.Origin);
                     }
                 }
                 finally
@@ -151,7 +152,8 @@ public sealed partial class UiManager : IUiPresenter
         return texture;
     }
 
-    static int PointerOwner(List<(Guid Id, Action<Gui> Build, UiRenderer? Renderer)> layers, Gui gui)
+    static int PointerOwner(
+        List<(Guid Id, Action<Gui> Build, UiRenderer? Renderer, UiDocumentComponent Panel)> layers, Gui gui)
     {
         if (gui.PointerCapture is { } captured)
         {
@@ -201,14 +203,32 @@ public sealed partial class UiManager : IUiPresenter
     }
 
     /// <summary>
+    /// The layer rectangle for a panel: the whole <paramref name="size"/>, or the safe area scaled from the screen's
+    /// pixels to that logical size when the panel fits to it and the service knows the screen.
+    /// </summary>
+    internal static (Vector2 Origin, Vector2 Size) LayerArea(UiDocumentComponent panel, Vector2 size)
+    {
+        if (!panel.FitToSafeArea || panel.SafeArea is not { ScreenSize: { X: > 0, Y: > 0 } screen } service)
+        {
+            return (Vector2.Zero, size);
+        }
+
+        var rect = service.PixelRect;
+        var scale = new Vector2(size.X / screen.X, size.Y / screen.Y);
+        return (new Vector2(rect.X, rect.Y) * scale, new Vector2(rect.Width, rect.Height) * scale);
+    }
+
+    /// <summary>
     /// Draws one screen-space panel as a full-viewport layer over the ones before it. The layer is out of the flow
     /// (so layers overlap instead of stacking), keyed by the panel id (so identical root names cannot collide),
     /// raised by its position in sort order, and transparent to the pointer itself: only the interactive elements
     /// inside it take input, so clicks pass through unpainted areas to the layers below.
     /// </summary>
-    internal static void DrawLayer(Gui gui, Guid panelId, Action<Gui> build, Vector2 size, int order)
+    internal static void DrawLayer(Gui gui, Guid panelId, Action<Gui> build, Vector2 size, int order,
+        Vector2 origin = default)
     {
-        using (gui.Node(size.X, size.Y, $"ui/layer/{panelId:N}").Absolute(0, 0).HitTestVisible(false).Enter())
+        using (gui.Node(size.X, size.Y, $"ui/layer/{panelId:N}").Absolute(origin.X, origin.Y)
+                   .HitTestVisible(false).Enter())
         {
             gui.SetZIndex(order);
             build(gui);
@@ -276,7 +296,6 @@ public sealed partial class UiManager : IUiPresenter
             quads.Add(new WorldUiQuad(texture, model));
         }
 
-        DiagnoseChange("world", $"{quads.Count} world panel(s)");
         return quads;
     }
 

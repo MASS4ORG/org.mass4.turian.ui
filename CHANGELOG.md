@@ -4,6 +4,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+- Added: UI documents can fit the safe area.
 - Changed: .NET 11 and Guinevere 7.7 #465
 - Added: palette panel #430 #431
 
