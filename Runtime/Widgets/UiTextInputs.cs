@@ -51,7 +51,29 @@ static class UiTextInputs
             ui.ClaimCancel();
         }
 
-        TextEditor.Process(gui, edit, gui.GetInteractable(), size, options.Multiline, MaskOf(edit, options));
+        if (options.Mask is null || gui.Pass != Pass.Pass2Render)
+        {
+            TextEditor.Process(gui, edit, gui.GetInteractable(), size, options.Multiline, MaskOf(edit, options));
+            return;
+        }
+
+        var clipboard = gui.Platform.Require<IClipboard>();
+        gui.Platform.Register<IClipboard>(new PrivateClipboard(clipboard));
+        try
+        {
+            TextEditor.Process(gui, edit, gui.GetInteractable(), size, options.Multiline, MaskOf(edit, options));
+        }
+        finally
+        {
+            gui.Platform.Register<IClipboard>(clipboard);
+        }
+    }
+
+    sealed class PrivateClipboard(IClipboard clipboard) : IClipboard
+    {
+        public string GetClipboardText() => clipboard.GetClipboardText();
+
+        public void SetClipboardText(string text) { }
     }
 
     static bool Submitted(UiWidgetContext ui, TextEditState edit, UiTextOptions options)

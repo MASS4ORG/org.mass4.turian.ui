@@ -124,6 +124,25 @@ public sealed class EngineInputHandlerTests
         Assert.Equal(string.Empty, handler.GetTypedCharacters());
     }
 
+    /// <summary>Both adapters forward Unicode text and clipboard operations to their source.</summary>
+    [Fact]
+    public void ScreenAndWorld_ForwardTextAndClipboard()
+    {
+        var clipboard = "paste";
+        source.ReadClipboard = () => clipboard;
+        source.WriteClipboard = value => clipboard = value;
+        source.TypeText("é😀");
+        IUiFrameInput[] adapters = [handler, new WorldPanelInputHandler(source)];
+
+        foreach (var adapter in adapters)
+        {
+            Assert.Equal("é😀", adapter.GetTypedCharacters());
+            Assert.Equal(clipboard, adapter.GetClipboardText());
+            adapter.SetClipboardText("copied");
+            Assert.Equal("copied", clipboard);
+        }
+    }
+
     /// <summary>With no input source configured, every query returns a neutral value.</summary>
     [Fact]
     public void NoSource_YieldsNeutralValues()

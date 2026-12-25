@@ -88,7 +88,7 @@ public sealed partial class UiRenderer
         }
     }
 
-    /// <summary>Forgets prepared text after the text source changes.</summary>
+    /// <summary>Forgets prepared text before the frame ends, after the text source changes.</summary>
     public void InvalidateText() => preparedText.Clear();
 
     /// <summary>Prepares the document's current text before the rendering passes.</summary>
@@ -199,8 +199,12 @@ public sealed partial class UiRenderer
         }
     }
 
-    string? PreparedValue(string? key, string? source) =>
-        preparedText.GetValueOrDefault((string.IsNullOrEmpty(key) ? null : key, source)) ?? source;
+    // Text a widget reaches only while drawing (a row of a collection, a tooltip) is resolved on first use.
+    string? PreparedValue(string? key, string? source)
+    {
+        PrepareValue(key, source);
+        return preparedText.GetValueOrDefault((string.IsNullOrEmpty(key) ? null : key, source)) ?? source;
+    }
 
     /// <summary>
     /// <c>.pss</c> stylesheets to apply, lowest priority first. Populated from the document's
@@ -268,8 +272,12 @@ public sealed partial class UiRenderer
     public void Render(Gui gui)
     {
         ArgumentNullException.ThrowIfNull(gui);
-        // The overlay reads the layout pass's nodes before invoking any renderer in the second pass.
-        PaintedNodes.Clear();
+        // Filled in the layout pass; the overlay reads it at the start of the second pass and after the frame.
+        if (gui.Pass == Pass.Pass1Build)
+        {
+            PaintedNodes.Clear();
+        }
+
         occurrences.Clear();
         touched.Clear();
         rendered = true;
@@ -303,6 +311,12 @@ public sealed partial class UiRenderer
         {
             focusExit = null;
             gui.Focus.Navigate(direction);
+        }
+
+        // Prepared text lasts one frame, so a locale or bound value change shows on the next one.
+        if (gui.Pass == Pass.Pass2Render)
+        {
+            InvalidateText();
         }
     }
 

@@ -71,7 +71,7 @@ public sealed class ColorPickerWidget : UiWidget
             next = GuiColor.FromArgb(255, next);
         }
 
-        if (ui.SetValue("value", next))
+        if (ui.SetValue("value", next, Alpha ? current : GuiColor.FromArgb(255, current)))
         {
             ui.Raise("value-changed");
         }

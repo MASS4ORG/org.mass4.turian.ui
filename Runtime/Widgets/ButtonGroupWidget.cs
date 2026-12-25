@@ -71,7 +71,7 @@ public sealed class ButtonGroupWidget : UiWidget
             if (child.Tag == "ButtonGroupItem")
             {
                 var label = ui.TextOf(child) ?? string.Empty;
-                items.Add(new Item(child, label, child.Attributes.GetValueOrDefault("value") ?? label,
+                items.Add(new Item(child, label, ui.ChoiceValue(child),
                     groupEnabled && ui.IsElementEnabled(child)));
             }
         }

@@ -60,7 +60,7 @@ public sealed class NumberFieldWidget : UiWidget
             UiTextInputs.Paint(ui, field.Buffer, new UiTextOptions(mixed ? MixedDash : string.Empty), size);
         }
 
-        if (ui.SetValue("value", next))
+        if (ui.SetValue("value", next, current))
         {
             ui.SetValue("mixed", false);
             ui.Raise("value-changed");

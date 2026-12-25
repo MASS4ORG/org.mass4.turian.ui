@@ -10,6 +10,9 @@ public interface IValueConverter
     /// <summary>Target → source, for two-way bindings. Defaults to identity.</summary>
     /// <param name="value">The value from the UI control.</param>
     object? ConvertBack(object? value) => value;
+
+    /// <summary>Whether <see cref="ConvertBack"/> can restore a source value; a display-only converter says no.</summary>
+    bool CanConvertBack => true;
 }
 
 /// <summary>Registry of named <see cref="IValueConverter"/>s referenced from <c>{Path | name}</c>.</summary>
@@ -43,6 +46,8 @@ public static class ValueConverters
 
     sealed class PercentConverter : IValueConverter
     {
+        public bool CanConvertBack => false;
+
         public object? Convert(object? value)
         {
             if (value is not IConvertible c)
@@ -62,6 +67,8 @@ public static class ValueConverters
 
     sealed class ThousandsConverter : IValueConverter
     {
+        public bool CanConvertBack => false;
+
         public object? Convert(object? value) =>
             value is IConvertible c
                 ? c.ToInt64(CultureInfo.InvariantCulture).ToString("N0", CultureInfo.InvariantCulture)

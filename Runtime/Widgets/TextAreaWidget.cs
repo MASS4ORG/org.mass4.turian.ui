@@ -31,6 +31,7 @@ public sealed class TextAreaWidget : UiWidget
     {
         var current = ui.Value("text", Text);
         var edit = UiTextInputs.State(ui, current);
+        var before = edit.Text;
         var node = ui.Node(UiWidgetContext.WithClass(ui.Element.Classes, "focused", edit.IsFocused),
             disabled: !ui.IsEnabled);
         UiInputParts.SizeFallback(ui, node, defaultWidth, defaultHeight);
@@ -42,7 +43,7 @@ public sealed class TextAreaWidget : UiWidget
             UiTextInputs.Edit(ui, edit, new UiTextOptions(Placeholder, Multiline: true));
         }
 
-        if (ui.SetValue("text", edit.Text))
+        if (ui.SetValue("text", edit.Text, before))
         {
             ui.Raise("value-changed");
         }

@@ -44,13 +44,7 @@ public sealed partial class UiRenderer
         return true;
     }
 
-    bool WriteDataAsset(string path, object? value)
-    {
-        if (!path.StartsWith("asset://", StringComparison.Ordinal)) { return false; }
-        if (AssetId(path, out var id) && dataAssets.GetValueOrDefault(id) is IDataAssetValue variable)
-        {
-            variable.TryWriteValue(value);
-        }
-        return true;
-    }
+    bool WriteDataAsset(string path, object? value) =>
+        AssetId(path, out var id) && dataAssets.GetValueOrDefault(id) is IDataAssetValue variable
+                                  && variable.TryWriteValue(value);
 }

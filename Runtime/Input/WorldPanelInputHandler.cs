@@ -72,13 +72,13 @@ public sealed class WorldPanelInputHandler : IUiFrameInput
     public bool IsMouseButtonUp(MouseButton button) => !IsMouseButtonDown(button);
 
     /// <inheritdoc/>
-    public string GetTypedCharacters() => typedCharacters;
+    public string GetTypedCharacters() => typedCharacters.Length > 0 ? typedCharacters : source?.TypedText ?? string.Empty;
 
     /// <inheritdoc/>
-    public string GetClipboardText() => string.Empty;
+    public string GetClipboardText() => source?.GetClipboardText() ?? string.Empty;
 
     /// <inheritdoc/>
-    public void SetClipboardText(string text) { }
+    public void SetClipboardText(string text) => source?.SetClipboardText(text);
 
     /// <summary>Sets the characters typed this frame (for a focused world-panel text field).</summary>
     /// <param name="text">The characters typed since the previous frame.</param>

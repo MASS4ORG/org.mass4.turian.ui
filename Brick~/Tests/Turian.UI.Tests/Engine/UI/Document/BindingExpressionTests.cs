@@ -3,14 +3,14 @@ namespace Turian.Tests;
 /// <summary>Tests for <see cref="BindingExpression"/> parsing.</summary>
 public sealed class BindingExpressionTests
 {
-    /// <summary>A bare path binds one-way with no converter.</summary>
+    /// <summary>A bare path has no written mode and no converter.</summary>
     [Fact]
     public void Path_Only()
     {
         var b = BindingExpression.Parse("{Player.Health}");
 
         Assert.Equal("Player.Health", b.Path);
-        Assert.Equal(BindingMode.OneWay, b.Mode);
+        Assert.Equal(BindingMode.Default, b.Mode);
         Assert.Null(b.Converter);
     }
 
@@ -18,6 +18,7 @@ public sealed class BindingExpressionTests
     [Theory]
     [InlineData("{Volume, mode=TwoWay}", BindingMode.TwoWay)]
     [InlineData("{X, mode=onetime}", BindingMode.OneTime)]
+    [InlineData("{X, mode=OneWay}", BindingMode.OneWay)]
     public void Mode_IsParsed(string text, BindingMode expected)
     {
         Assert.Equal(expected, BindingExpression.Parse(text).Mode);
@@ -67,9 +68,9 @@ public sealed class BindingExpressionTests
 
     /// <summary>Unknown options are ignored and the last valid mode takes precedence.</summary>
     [Theory]
-    [InlineData("{Value, ignored, other=TwoWay, mode=invalid}", BindingMode.OneWay, null)]
+    [InlineData("{Value, ignored, other=TwoWay, mode=invalid}", BindingMode.Default, null)]
     [InlineData("{Value, mode=TwoWay, MODE=OneTime | upper}", BindingMode.OneTime, "upper")]
-    [InlineData("{Value | }", BindingMode.OneWay, null)]
+    [InlineData("{Value | }", BindingMode.Default, null)]
     public void Parse_Options(string text, BindingMode mode, string? converter)
     {
         var expression = BindingExpression.Parse(text);

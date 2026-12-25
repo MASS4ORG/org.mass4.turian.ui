@@ -59,7 +59,7 @@ public sealed partial class UiWidgetContext
 
     /// <summary>
     /// Keeps a value the player chose and, when it differs from what <see cref="Value{T}"/> last returned for the
-    /// attribute, writes it to a two-way binding. The widget raises its change event itself.
+    /// attribute, writes it back through the binding. The widget raises its change event itself.
     /// </summary>
     /// <param name="attribute">The attribute, which is also the state kind.</param>
     /// <param name="value">The value the widget now holds.</param>
@@ -109,7 +109,7 @@ public sealed partial class UiWidgetContext
         return bound;
     }
 
-    /// <summary>Writes a value through the attribute's binding when it is two-way; otherwise does nothing.</summary>
+    /// <summary>Writes a value through the attribute's binding, unless it is unbound, one-way or one-time.</summary>
     /// <param name="attribute">The attribute name.</param>
     /// <param name="value">The value.</param>
     public void WriteBinding(string attribute, object? value) => renderer.WriteBinding(Element, attribute, value);

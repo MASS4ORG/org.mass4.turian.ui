@@ -23,6 +23,27 @@ Add a `UiDocumentComponent` to a node and point it at a `.ui` document. A docume
 
 `width` and `height` attributes win over the stylesheets, and the inline `style` wins over both. An `Image` that nothing sizes takes its natural size.
 
+## Data binding
+
+`{Path}` reads a member of the controller, `{Path | converter}` passes it through a converter, and `mode=` picks the direction. Without a mode, an attribute a control writes back (`value`, `checked`, `text` of a `TextArea`, `PasswordInput` or `SearchField`, `selected-index`, `selected-item`, `selected-values`, `open`, `result`, `mixed`, `x`, `y`) stores the player's choice; every other attribute only reads. `mode=OneWay` or `mode=OneTime` never writes. A choice that cannot be stored (missing or read-only member, or the `percent` or `thousands` converter) is logged once per element and attribute; a custom `IValueConverter` that cannot convert back returns false from `CanConvertBack`.
+
+```xml
+<Slider value="{Volume}" />
+<Toggle value="{IsMuted, mode=OneWay}" />
+```
+
+## Translated text
+
+When the game registers an `ITextLocalizer` (the localization brick does), every text attribute, option label and tooltip is looked up each frame by its `<attribute>-key`, else by the text itself, so a locale change shows on the next frame. Bound text is looked up too, and text in no table is shown unchanged. A `Radio`, `Option` or `ButtonGroupItem` without a `value` stands for its authored text, not its translation. Without a localizer the authored text is shown.
+
+## Taps and the game world
+
+While playing, `UiPointerService.IsOverUi(screenPixels)` says whether the UI took a point in its last frame: on painted and interactive elements of screen-space panels, anywhere under a modal, and anywhere while a press that began on the UI is held. Code-built panels count their interactive and `BlockInput` nodes. World-space panels are not included.
+
+```csharp
+if (input.WasMouseButtonPressed(MouseButton.Left) && !pointer.IsOverUi(input.MousePosition)) { /* tap the world */ }
+```
+
 ## Style sheets at runtime
 
 Sheets apply in this order, so a later one wins: the document's `<Style>` entries, `UiDocumentComponent.StyleSheets`, then `UiController.StyleSheets`. Set or edit either list at any time, for example to switch a theme from a click handler:
@@ -81,7 +102,7 @@ Excalibur properties left out on purpose:
 
 ## Input widgets
 
-Each input has a two-way bindable value, a `value-changed` event raised once per change, `enabled`, focus and gamepad support, and PSS parts and pseudo-classes; code defaults are only fallbacks where no rule gives a box. The Inspector gets a typed row per attribute, and the authoring preview never changes the document or fires events.
+Each input has a bindable value that the player's choice is written back to, a `value-changed` event raised once per change, `enabled`, focus and gamepad support, and PSS parts and pseudo-classes; code defaults are only fallbacks where no rule gives a box. The Inspector gets a typed row per attribute, and the authoring preview never changes the document or fires events.
 
 | Tag | Attributes | Events | PSS parts |
 | --- | --- | --- | --- |

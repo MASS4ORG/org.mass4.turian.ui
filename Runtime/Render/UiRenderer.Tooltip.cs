@@ -21,7 +21,7 @@ public sealed partial class UiRenderer
     void RenderWithTooltip(Gui gui, UiElement el)
     {
         var content = el.Children.Find(static child => child.Tag == tooltipTag);
-        var text = content is null ? TooltipText(el) : null;
+        var text = content is null ? LocalizedText(el, "tooltip") : null;
         if (content is null && string.IsNullOrEmpty(text))
         {
             RenderWidget(gui, el);
@@ -49,12 +49,6 @@ public sealed partial class UiRenderer
         {
             tip.Track(gui, ownerNode, delay, !IsInitialFocus(gui));
         }
-    }
-
-    string? TooltipText(UiElement el)
-    {
-        var (bound, value) = BoundValue(el, "tooltip");
-        return bound ? value?.ToString() : Attr(el, "tooltip");
     }
 
     TooltipBehavior TooltipFor(UiElement el)

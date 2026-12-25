@@ -72,5 +72,5 @@ public sealed record UiBinding(
     string Element,
     string Property,
     string Path,
-    BindingMode Mode = BindingMode.OneWay,
+    BindingMode Mode = BindingMode.Default,
     string? Converter = null);

@@ -7,7 +7,7 @@ public sealed class UiManagerFactory : IUiPresenterFactory
 {
     /// <inheritdoc/>
     public IUiPresenter Create(Vulkan vulkan, IInputSource? input, IServiceProvider? services) =>
-        new UiManager(vulkan, input);
+        new UiManager(vulkan, input, services);
 
     /// <summary>Renders a UI document to a PNG without a scene or graphics device.</summary>
     /// <param name="documentPath">The document file.</param>

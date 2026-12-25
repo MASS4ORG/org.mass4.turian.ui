@@ -104,7 +104,7 @@ public sealed partial class UiManager
     {
         ImageResolver = new UiImageResolver(db).Resolve,
         FontResolver = new UiFontResolver(db).Resolve,
-        TextResolver = ResolveText,
+        TextResolver = Localize,
     };
 
     void BeginHitFrame()
@@ -156,6 +156,7 @@ public sealed partial class UiManager
 
     void ClearHits()
     {
+        ClearPointerAreas();
         recording.Clear();
         lock (hitLock)
         {

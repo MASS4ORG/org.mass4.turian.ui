@@ -3,7 +3,7 @@ namespace Turian.Engine.UI;
 /// <summary>Direction of a data binding.</summary>
 public enum BindingMode
 {
-    /// <summary>Source → target only, updated whenever the source changes.</summary>
+    /// <summary>Source → target only, updated whenever the source changes; a control's choice is not written back.</summary>
     OneWay = 0,
 
     /// <summary>Source ↔ target; edits on the target are written back.</summary>
@@ -11,15 +11,18 @@ public enum BindingMode
 
     /// <summary>Source → target once, when the element is first built.</summary>
     OneTime = 2,
+
+    /// <summary>No mode written: a control writes the player's choice back, and every other attribute only reads.</summary>
+    Default = 3,
 }
 
 /// <summary>
 /// A parsed binding expression from a <c>.ui</c> document — the contents of a <c>{ … }</c>:
-/// a data-context path, an optional mode, and an optional named converter.
+/// a data-context path, an optional mode (<see cref="BindingMode.Default"/> when absent), and an optional converter.
 /// Examples: <c>{Player.Health}</c>, <c>{Volume, mode=TwoWay}</c>, <c>{Score | thousands}</c>,
 /// <c>{Enabled, mode=OneTime | not}</c>.
 /// </summary>
-public sealed record BindingExpression(string Path, BindingMode Mode = BindingMode.OneWay, string? Converter = null)
+public sealed record BindingExpression(string Path, BindingMode Mode = BindingMode.Default, string? Converter = null)
 {
     /// <summary>Whether <paramref name="text"/> looks like a binding expression (<c>{ … }</c>).</summary>
     /// <param name="text">The attribute value to test.</param>
@@ -66,7 +69,7 @@ public sealed record BindingExpression(string Path, BindingMode Mode = BindingMo
 
     static BindingMode ParseMode(string[] parts)
     {
-        var mode = BindingMode.OneWay;
+        var mode = BindingMode.Default;
         for (var i = 1; i < parts.Length; i++)
         {
             var kv = parts[i].Split('=', 2, StringSplitOptions.TrimEntries);

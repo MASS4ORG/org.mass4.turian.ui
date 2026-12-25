@@ -108,21 +108,18 @@ public sealed class EngineInputHandler : IUiFrameInput
     public bool IsMouseButtonUp(MouseButton button) => !IsMouseButtonDown(button);
 
     /// <inheritdoc/>
-    public string GetTypedCharacters() => typedCharacters;
+    public string GetTypedCharacters() => typedCharacters.Length > 0 ? typedCharacters : source?.TypedText ?? string.Empty;
 
-    /// <summary>
-    /// Text clipboard access is not yet abstracted by the engine; returns empty.
-    /// Wired up with the text-input parity work (paste in <c>TextField</c>).
-    /// </summary>
-    public string GetClipboardText() => string.Empty;
+    /// <inheritdoc/>
+    public string GetClipboardText() => source?.GetClipboardText() ?? string.Empty;
 
-    /// <inheritdoc cref="GetClipboardText"/>
-    public void SetClipboardText(string text) { }
+    /// <inheritdoc/>
+    public void SetClipboardText(string text) => source?.SetClipboardText(text);
 
     /// <summary>
     /// Sets the characters typed this frame, to be reported by
     /// <see cref="GetTypedCharacters"/>. Called by the UI runtime once a per-frame
-    /// character source exists; today it is only exercised by tests.
+    /// character source is supplied directly.
     /// </summary>
     /// <param name="text">The characters typed since the previous frame.</param>
     public void SetTypedCharacters(string text) => typedCharacters = text;

@@ -14,25 +14,40 @@ public sealed partial class UiManager : IUiPresenter
 {
     readonly Vulkan vulkan;
     readonly IInputSource? inputSource;
+    readonly IServiceProvider? services;
 
     /// <inheritdoc />
-    public bool IsPlaying { get; set; }
+    public bool IsPlaying
+    {
+        get => isPlaying;
+        set
+        {
+            isPlaying = value;
+            if (value) { return; }
+            overlayRuntime?.Navigation.ReleaseTextFocus();
+            foreach (var panel in worldPanels.Values) { panel.Runtime.Navigation.ReleaseTextFocus(); }
+        }
+    }
+    bool isPlaying;
     readonly List<UiDocumentComponent> found = [];
     readonly Dictionary<Guid, CachedRenderer> renderers = [];
     readonly Dictionary<Guid, WorldPanel> worldPanels = [];
     UiRuntime? overlayRuntime;
     bool disposed;
 
-    sealed record WorldPanel(UiRuntime Runtime, WorldPanelInputHandler Input);
+    sealed record WorldPanel(UiRuntime Runtime, WorldPanelInputHandler Input, WeakReference<UiDocumentComponent> Panel);
 
     /// <summary>Creates the manager on the shared Vulkan context.</summary>
     /// <param name="vulkan">The context UI textures are created on.</param>
     /// <param name="inputSource">Input source, or <c>null</c> for neutral input.</param>
-    public UiManager(Vulkan vulkan, IInputSource? inputSource = null)
+    /// <param name="services">The game's services, or <c>null</c> to show authored text and answer no pointer test.</param>
+    public UiManager(Vulkan vulkan, IInputSource? inputSource = null, IServiceProvider? services = null)
     {
         ArgumentNullException.ThrowIfNull(vulkan);
         this.vulkan = vulkan;
         this.inputSource = inputSource;
+        this.services = services;
+        hitTest = IsOverUi;
     }
 
     /// <summary>
@@ -85,9 +100,10 @@ public sealed partial class UiManager : IUiPresenter
             .OrderBy(c => c.SortOrder)
             .ToArray();
 
-        Log.Logger.LogDebug("UI panels: {p} found, {lenght} eligible", found.Count, panels.Length);
+        DiagnoseChange("panels", $"{found.Count} found, {panels.Length} eligible");
         if (panels.Length == 0)
         {
+            overlayRuntime?.Navigation.ReleaseTextFocus();
             ClearHits();
             return null;
         }
@@ -104,6 +120,7 @@ public sealed partial class UiManager : IUiPresenter
 
         if (builders.Count == 0)
         {
+            overlayRuntime?.Navigation.ReleaseTextFocus();
             ClearHits();
             return null;
         }
@@ -118,6 +135,7 @@ public sealed partial class UiManager : IUiPresenter
                                $"raster {scale.PixelWidth}x{scale.PixelHeight} canvasScale {scale.CanvasScale:0.###}");
 
         overlayRuntime ??= new UiRuntime(vulkan, scale.PixelWidth, scale.PixelHeight, inputSource: inputSource);
+        overlayRuntime.Interactive = IsPlaying;
         overlayRuntime.Navigation.Load(ResolveNavigationActions(panels[^1]));
         PrepareOutlines();
 
@@ -147,8 +165,7 @@ public sealed partial class UiManager : IUiPresenter
             },
             scale.PixelWidth, scale.PixelHeight, deltaTime, scale.CanvasScale);
         PublishHits(scale);
-
-        Log.Logger.LogDebug("UI rendered -> texture {Width}x{Height}", texture.Width, texture.Height);
+        PublishPointerAreas(overlayRuntime.Gui, builders);
         return texture;
     }
 
@@ -252,6 +269,14 @@ public sealed partial class UiManager : IUiPresenter
         Collect(root, found);
 
         var quads = new List<WorldUiQuad>();
+        foreach (var panel in worldPanels.Values)
+        {
+            if (!panel.Panel.TryGetTarget(out var document) || document.Mode != UiRenderMode.WorldSpace
+                || !IsDrawable(document))
+            {
+                panel.Runtime.Navigation.ReleaseTextFocus();
+            }
+        }
         var hasViewProjection = false;
         var viewProjection = default(Matrix4x4);
         var pointer = inputSource?.MousePosition ?? Vector2.Zero;
@@ -272,7 +297,8 @@ public sealed partial class UiManager : IUiPresenter
 
             var pw = Math.Max(1, panel.PanelSize.X);
             var ph = Math.Max(1, panel.PanelSize.Y);
-            var wp = GetOrCreateWorldPanel(panel.Id, pw, ph);
+            var wp = GetOrCreateWorldPanel(panel, pw, ph);
+            wp.Runtime.Interactive = IsPlaying;
 
             var aspect = (float)ph / pw;
             var model = Matrix4x4.CreateScale(1f, aspect, 1f) * panel.Node!.GlobalTransform.Matrix4X4();
@@ -332,10 +358,16 @@ public sealed partial class UiManager : IUiPresenter
         return resolved.Renderer.Render;
     }
 
-    WorldPanel GetOrCreateWorldPanel(Guid panelId, int width, int height)
+    WorldPanel GetOrCreateWorldPanel(UiDocumentComponent panel, int width, int height)
     {
-        if (worldPanels.TryGetValue(panelId, out var existing))
+        if (worldPanels.TryGetValue(panel.Id, out var existing))
         {
+            if (!existing.Panel.TryGetTarget(out var previous) || !ReferenceEquals(previous, panel))
+            {
+                existing.Runtime.Navigation.ReleaseTextFocus();
+                existing.Panel.SetTarget(panel);
+            }
+
             return existing;
         }
 
@@ -346,7 +378,7 @@ public sealed partial class UiManager : IUiPresenter
 #pragma warning restore CA2000
         try
         {
-            return worldPanels[panelId] = new WorldPanel(runtime, handler);
+            return worldPanels[panel.Id] = new WorldPanel(runtime, handler, new WeakReference<UiDocumentComponent>(panel));
         }
         catch
         {
@@ -464,6 +496,12 @@ public sealed partial class UiManager : IUiPresenter
         return built;
     }
 
+    // The localizer is looked up per call: a package registers it, and the services may not be ready at construction.
+    string Localize(string? key, string? source) =>
+        services?.GetService(typeof(ITextLocalizer)) is ITextLocalizer localizer
+            ? localizer.Localize(key, source)
+            : ResolveText(key, source);
+
     /// <summary>Authored text; a key stands in only when the element has no text of its own.</summary>
     internal static string ResolveText(string? key, string? source) =>
         source ?? (key is { Length: > 0 } ? key : string.Empty);
@@ -544,6 +582,7 @@ public sealed partial class UiManager : IUiPresenter
         }
 
         disposed = true;
+        ReleasePointerService();
         overlayRuntime?.Dispose();
         foreach (var wp in worldPanels.Values)
         {

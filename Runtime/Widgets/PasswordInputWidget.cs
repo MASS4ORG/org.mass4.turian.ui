@@ -30,6 +30,7 @@ public sealed class PasswordInputWidget : UiWidget
     {
         var current = ui.Value("text", Text);
         var edit = UiTextInputs.State(ui, current);
+        var before = edit.Text;
         var node = ui.Node(UiWidgetContext.WithClass(ui.Element.Classes, "focused", edit.IsFocused),
             disabled: !ui.IsEnabled);
 
@@ -42,7 +43,7 @@ public sealed class PasswordInputWidget : UiWidget
             submitted = UiTextInputs.Edit(ui, edit, new UiTextOptions(Placeholder, Mask: mask));
         }
 
-        if (ui.SetValue("text", edit.Text))
+        if (ui.SetValue("text", edit.Text, before))
         {
             ui.Raise("value-changed");
         }

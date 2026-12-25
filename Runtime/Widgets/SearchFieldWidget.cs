@@ -31,6 +31,7 @@ public sealed class SearchFieldWidget : UiWidget
         var gui = ui.Gui;
         var current = ui.Value("text", Text);
         var edit = UiTextInputs.State(ui, current, ":text");
+        var before = edit.Text;
         var enabled = ui.IsEnabled;
         var node = ui.Node(UiWidgetContext.WithClass(ui.Element.Classes, "focused", edit.IsFocused),
             modifiers: current.Length == 0 ? UiModifiers.Empty : [], disabled: !enabled,
@@ -59,7 +60,7 @@ public sealed class SearchFieldWidget : UiWidget
             }
         }
 
-        if (ui.SetValue("text", edit.Text))
+        if (ui.SetValue("text", edit.Text, before))
         {
             ui.Raise("value-changed");
         }

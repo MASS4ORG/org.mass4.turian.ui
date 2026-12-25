@@ -286,7 +286,7 @@ public static class UiXmlParser
 
     static UiBinding ParseBinding(XElement b)
     {
-        var mode = BindingMode.OneWay;
+        var mode = BindingMode.Default;
         var modeAttr = b.Attribute("mode")?.Value;
         if (modeAttr is not null && Enum.TryParse<BindingMode>(modeAttr, ignoreCase: true, out var parsedMode))
         {

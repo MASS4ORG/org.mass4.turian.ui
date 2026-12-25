@@ -33,7 +33,10 @@ public static class MemberPath
     /// <param name="root">The object the path is relative to.</param>
     /// <param name="path">A dotted member path with at least one segment.</param>
     /// <param name="value">The value to assign; converted to the target member type when possible.</param>
-    /// <returns><c>true</c> when the assignment succeeded.</returns>
+    /// <returns>
+    /// <c>true</c> when the assignment succeeded; false for a missing or read-only member, a value that does not fit it
+    /// or a member of a struct, which would only change a copy.
+    /// </returns>
     public static bool TryWrite(object? root, string path, object? value)
     {
         if (root is null || string.IsNullOrEmpty(path))
@@ -46,7 +49,7 @@ public static class MemberPath
         for (var i = 0; i < segments.Length - 1; i++)
         {
             target = ReadMember(target, segments[i]);
-            if (target is null)
+            if (target is null || target.GetType().IsValueType)
             {
                 return false;
             }
@@ -69,17 +72,30 @@ public static class MemberPath
 
         if (type.GetProperty(name, flags) is { CanWrite: true } prop)
         {
-            prop.SetValue(target, Coerce(value, prop.PropertyType));
+            if (!TryCoerce(value, prop.PropertyType, out var coerced))
+            {
+                return false;
+            }
+
+            prop.SetValue(target, coerced);
             return true;
         }
 
-        if (type.GetField(name, flags) is { } field)
+        if (type.GetField(name, flags) is { IsInitOnly: false, IsLiteral: false } field
+            && TryCoerce(value, field.FieldType, out var fieldValue))
         {
-            field.SetValue(target, Coerce(value, field.FieldType));
+            field.SetValue(target, fieldValue);
             return true;
         }
 
         return false;
+    }
+
+    // Null stays allowed for any member: reflection turns it into the default of a value type.
+    static bool TryCoerce(object? value, Type targetType, out object? coerced)
+    {
+        coerced = Coerce(value, targetType);
+        return coerced is null || (Nullable.GetUnderlyingType(targetType) ?? targetType).IsInstanceOfType(coerced);
     }
 
     static object? ReadMember(object obj, string name)
@@ -128,7 +144,7 @@ public static class MemberPath
 
             return Convert.ChangeType(value, t, CultureInfo.InvariantCulture);
         }
-        catch (Exception ex) when (ex is InvalidCastException or FormatException or OverflowException)
+        catch (Exception ex) when (ex is InvalidCastException or FormatException or OverflowException or ArgumentException)
         {
             return value;
         }

@@ -17,6 +17,7 @@ sealed class UiFrameHarness
     public UiNavigationInput UseEngineInput(BufferedInputSource source, InputActionsAsset? actions = null)
     {
         navigation = new UiNavigationInput(new EngineInputHandler(source), source);
+        navigation.ConfigureTextInput(gui);
         navigation.Load(actions);
         gui.Platform.Register<ISemanticInputCapability>(navigation);
         return navigation;
@@ -79,6 +80,7 @@ sealed class UiFrameHarness
         var canvas = surface.Canvas;
         canvas.Clear(SKColors.Transparent);
 
+        var previousFocus = gui.Focus.CurrentFocusedId;
         navigation?.BeginFrame(Clock.Step, gui.Focus.IsTextInputFocused);
         gui.Input = input ?? (IInputHandler?)navigation ?? Pointer(-1, -1);
         var build = Build?.Invoke() ?? Renderer.Render;
@@ -91,6 +93,7 @@ sealed class UiFrameHarness
         gui.Render();
         gui.EndFrame();
         navigation?.EndFrame();
+        navigation?.UpdateTextFocus(previousFocus);
         canvas.Flush();
 
         using var snapshot = surface.Snapshot();

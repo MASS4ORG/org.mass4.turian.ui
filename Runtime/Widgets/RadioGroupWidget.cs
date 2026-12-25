@@ -79,7 +79,7 @@ public sealed class RadioGroupWidget : UiWidget
             if (child.Tag == "Radio")
             {
                 var label = ui.TextOf(child) ?? string.Empty;
-                radios.Add(new Radio(child, label, child.Attributes.GetValueOrDefault("value") ?? label,
+                radios.Add(new Radio(child, label, ui.ChoiceValue(child),
                     groupEnabled && ui.IsElementEnabled(child)));
             }
         }

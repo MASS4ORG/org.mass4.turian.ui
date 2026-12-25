@@ -92,6 +92,11 @@ public sealed partial class UiWidgetContext
     /// <summary>Draws text with the style of another element, such as an option or a window title.</summary>
     internal void DrawLabel(UiElement styleSource, string text) => renderer.DrawLabel(Gui, styleSource, text);
 
+    /// <summary>The value of a choice element: its <c>value</c>, else its untranslated text.</summary>
+    internal string ChoiceValue(UiElement el) =>
+        el.Attributes.GetValueOrDefault("value") ?? renderer.SourceText(el) ?? el.Attributes.GetValueOrDefault("text-key")
+        ?? string.Empty;
+
     /// <summary>The localized text of an element's own text, or null.</summary>
     internal string? TextOf(UiElement el) => renderer.ResolveText(el);
 

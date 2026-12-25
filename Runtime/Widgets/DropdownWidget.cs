@@ -91,7 +91,7 @@ public class DropdownWidget : UiWidget
             if (child.Tag == DropdownOption.Tag)
             {
                 var label = ui.TextOf(child) ?? string.Empty;
-                options.Add(new DropdownOption(label, child.Attributes.GetValueOrDefault("value") ?? label, child));
+                options.Add(new DropdownOption(label, ui.ChoiceValue(child), child));
             }
         }
 

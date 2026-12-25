@@ -38,6 +38,7 @@ public sealed class UiRuntime : IDisposable
         ArgumentNullException.ThrowIfNull(vulkan);
         backend = UiRenderBackendFactory.Create(vulkan, width, height, backendMode);
         this.input = new UiNavigationInput(input ?? new EngineInputHandler(inputSource), inputSource);
+        this.input.ConfigureTextInput(Gui);
         Gui.Input = this.input;
         Gui.Platform.Register<ISemanticInputCapability>(this.input);
         Gui.Platform.Register<IDisplayCapability>(display);
@@ -50,6 +51,8 @@ public sealed class UiRuntime : IDisposable
 
     /// <summary>The action-driven keyboard/gamepad bridge; bindings may be customized through its action service.</summary>
     public UiNavigationInput Navigation => input;
+
+    internal bool Interactive { get; set; } = true;
 
     /// <summary>The most recently rendered frame, or <c>null</c> before the first <see cref="Render"/>.</summary>
     public Texture? Texture => backend.Texture;
@@ -80,6 +83,8 @@ public sealed class UiRuntime : IDisposable
         backend.Resize(width, height);
         Gui.Time.Update(deltaTime);
         input.CanvasScale = canvasScale;
+        input.ConfigureTextInput(Gui, Interactive);
+        var previousFocus = Gui.Focus.CurrentFocusedId;
         input.BeginFrame(deltaTime, Gui.Focus.IsTextInputFocused);
         display.Update(width, height, canvasScale);
 
@@ -102,6 +107,7 @@ public sealed class UiRuntime : IDisposable
         });
 
         input.EndFrame();
+        input.UpdateTextFocus(previousFocus);
         return backend.Texture!;
     }
 
@@ -114,6 +120,7 @@ public sealed class UiRuntime : IDisposable
         }
 
         disposed = true;
+        input.ReleaseTextFocus();
         backend.Dispose();
     }
 

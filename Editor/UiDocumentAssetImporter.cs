@@ -22,7 +22,7 @@ public sealed class UiDocumentAssetImporter : IAssetImporter
     ];
 
     /// <inheritdoc/>
-    public int Version => 2;
+    public int Version => 3;
 
     /// <inheritdoc/>
     public bool IsValid(string filePath) =>

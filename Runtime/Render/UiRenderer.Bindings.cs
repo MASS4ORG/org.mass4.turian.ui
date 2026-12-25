@@ -40,6 +40,9 @@ public sealed partial class UiRenderer
 
     internal string? ResolveText(UiElement el) => PreparedValue(Attr(el, "text-key"), TextSource(el, "text"));
 
+    /// <summary>The untranslated <c>text</c> of an element, which an option without a <c>value</c> stands for.</summary>
+    internal string? SourceText(UiElement el) => TextSource(el, "text");
+
     /// <summary>
     /// The text an attribute holds before localization: its bound value, else its literal; the <c>text</c> attribute
     /// falls back to the element's inner text.
@@ -98,14 +101,46 @@ public sealed partial class UiRenderer
     internal void WriteBinding(UiElement el, string attribute, object? value)
     {
         var b = el.AttributeBindings.FirstOrDefault(x => x.TargetAttribute == attribute);
-        if (b is null || b.Expression.Mode != BindingMode.TwoWay)
+        if (b is null || b.Expression.Mode is BindingMode.OneWay or BindingMode.OneTime || TryWrite(b.Expression, value))
         {
             return;
         }
 
-        var converter = ValueConverters.Get(b.Expression.Converter);
+        var name = el.Name is { Length: > 0 } n ? $" name=\"{n}\"" : string.Empty;
+        ReportDiagnostic($"<{el.Tag}{name}> (line {el.Line}) {attribute}: the value could not be written back to " +
+                         $"'{b.Expression.Path}' (missing or read-only, or the converter only converts one way). " +
+                         "Use mode=OneWay when it is display-only.");
+    }
+
+    bool TryWrite(BindingExpression expr, object? value)
+    {
+        var converter = ValueConverters.Get(expr.Converter);
+        if (converter is { CanConvertBack: false })
+        {
+            return false;
+        }
+
         var converted = converter is null ? value : converter.ConvertBack(value);
-        if (!WriteDataAsset(b.Expression.Path, converted)) { bindingContext?.TrySet(b.Expression.Path, converted); }
+        var path = expr.Path;
+        if (path.StartsWith("asset://", StringComparison.Ordinal))
+        {
+            return WriteDataAsset(path, converted);
+        }
+
+        foreach (var (alias, item) in repeatScope)
+        {
+            if (path == alias)
+            {
+                return false;
+            }
+
+            if (path.StartsWith(alias + ".", StringComparison.Ordinal))
+            {
+                return MemberPath.TryWrite(item, path[(alias.Length + 1)..], converted);
+            }
+        }
+
+        return bindingContext?.TrySet(path, converted) == true;
     }
 
     object? ResolvePath(string path)

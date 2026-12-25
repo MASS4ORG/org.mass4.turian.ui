@@ -29,6 +29,7 @@ public sealed class TextFieldWidget : UiWidget
         // The behavior is Guinevere's; only the paint is ours. The state is fetched before the node so last frame's
         // focus can select the styling for this one.
         var edit = TextEditor.State(gui, $"UiTextField:{ui.Identity}", current);
+        var before = edit.Text;
 
         var node = ui.Node(UiWidgetContext.WithClass(ui.Element.Classes, "focused", edit.IsFocused));
 
@@ -58,7 +59,7 @@ public sealed class TextFieldWidget : UiWidget
             next = edit.Text;
         }
 
-        if (ui.SetValue("value", next))
+        if (ui.SetValue("value", next, before))
         {
             ui.Raise("value-changed");
         }

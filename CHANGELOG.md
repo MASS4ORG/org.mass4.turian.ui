@@ -4,12 +4,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-- Fixed: picking locked UI panels in the Scene view
-- Added: UI documents can fit the safe area.
-- Changed: .NET 11 and Guinevere 7.7 #465
 - Added: palette panel #430 #431
+- Added: UI text translated through `ITextLocalizer`
+- Added: `UiPointerService` hit test
+- Added: UI documents can fit the safe area.
+- Changed: controls write back bindings that have no mode
+- Changed: .NET 11 #465
+- Fixed: text input and clipboard #505
+- Fixed: picking locked UI panels in the Scene view
 
-## [2.40] - 2026-12-03
+## [2.4.0] - 2026-12-03
 
 - Added: runtime style sheets with `UiController.StyleSheets`.
 - Added: starter text and items.

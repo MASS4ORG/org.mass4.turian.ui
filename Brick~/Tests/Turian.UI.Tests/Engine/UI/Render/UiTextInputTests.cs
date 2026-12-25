@@ -120,6 +120,56 @@ public sealed class UiTextInputTests
         Assert.Equal(1, submits);
     }
 
+    /// <summary>Copy and cut never put a password on the platform clipboard.</summary>
+    [Theory]
+    [InlineData(GKey.C)]
+    [InlineData(GKey.X)]
+    public void PasswordInputDoesNotCopySecrets(GKey key)
+    {
+        var (ui, model) = Open("""<PasswordInput text="{Notes, mode=TwoWay}" />""");
+        model.Notes = "secret";
+        Focus(ui, 50, 10);
+        var input = UiFrameHarness.Keys(50, 10, key);
+        input.IsKeyDown(GKey.LeftControl).Returns(true);
+
+        ui.Frame(input);
+
+        input.DidNotReceive().SetClipboardText(Arg.Any<string>());
+    }
+
+    /// <summary>Engine text reaches the focused bound field only once for each input frame.</summary>
+    [Fact]
+    public void EngineTextReachesFocusedFieldOnce()
+    {
+        var (ui, model) = Open("""<TextField value="{Notes, mode=TwoWay}" width="150" height="24" />""");
+        var source = new BufferedInputSource();
+        ui.UseEngineInput(source);
+        source.TypeText("ignored");
+        ui.Frame();
+        Assert.Equal(string.Empty, model.Notes);
+
+        source.NewFrame();
+        source.PushMouseMove(new Vector2(50, 10));
+        source.PushMouseDown(SilkMouseButton.Left);
+        source.TypeText("é");
+        ui.Frame();
+        Assert.Empty(model.Notes);
+        source.NewFrame();
+        source.PushMouseUp(SilkMouseButton.Left);
+        ui.Frame();
+        Assert.Equal("é", model.Notes);
+        source.NewFrame();
+        source.TypeText("😀");
+        ui.Frame();
+        ui.Frame();
+
+        Assert.Equal("é😀", model.Notes);
+        source.NewFrame();
+        source.TypeText("😀");
+        ui.Frame();
+        Assert.Equal("é😀😀", model.Notes);
+    }
+
     /// <summary>The secret is not drawn, with a text color that would show the characters or their mask.</summary>
     [Fact]
     public void PasswordInputDrawsOnlyTheMask()

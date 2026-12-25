@@ -12,6 +12,54 @@ public sealed class UiNavigationInput : IUiFrameInput, ISemanticInputCapability
     double elapsed;
     bool editingText;
     InputActionsAsset? definition;
+    Gui? textGui;
+    bool textInteractive = true;
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IInputSource, TextOwner> textOwners = new();
+
+    sealed class TextOwner
+    {
+        public Gui? Gui;
+        public ulong? Frame;
+        public string Text = string.Empty;
+        public string Deferred = string.Empty;
+        public bool Delivered;
+    }
+
+    internal void ConfigureTextInput(Gui gui, bool interactive = true)
+    {
+        textGui = gui;
+        textInteractive = interactive;
+    }
+
+    internal void UpdateTextFocus(string? previousFocus)
+    {
+        if (source is null || textGui is null) { return; }
+        var owner = textOwners.GetValue(source, static _ => new TextOwner());
+        var focused = textInteractive && textGui.Focus.IsTextInputFocused;
+        if (focused && (owner.Gui is null || previousFocus != textGui.Focus.CurrentFocusedId))
+        {
+            if (owner.Gui is { } old && !ReferenceEquals(old, textGui)) { old.ClearFocus(); }
+            owner.Gui = textGui;
+        }
+        else if (!focused && ReferenceEquals(owner.Gui, textGui))
+        {
+            owner.Gui = null;
+        }
+        source.SetTextInputActive(owner.Gui is not null);
+    }
+
+    internal void ReleaseTextFocus()
+    {
+        if (source is null || textGui is null) { return; }
+        var owner = textOwners.GetValue(source, static _ => new TextOwner());
+        if (ReferenceEquals(owner.Gui, textGui))
+        {
+            owner.Gui = null;
+            owner.Deferred = string.Empty;
+            textGui.ClearFocus();
+            source.SetTextInputActive(false);
+        }
+    }
 
     /// <summary>Creates a navigation adapter around a screen-space or world-panel pointer handler.</summary>
     public UiNavigationInput(IUiFrameInput pointer, IInputSource? source = null)
@@ -53,6 +101,30 @@ public sealed class UiNavigationInput : IUiFrameInput, ISemanticInputCapability
         Array.Clear(pressed);
     }
 
+    void CaptureText()
+    {
+        if (source is null || textGui is null || !textInteractive)
+        {
+            return;
+        }
+
+        var owner = textOwners.GetValue(source, static _ => new TextOwner());
+        var frame = source.InputFrame;
+        if (owner.Frame == frame)
+        {
+            return;
+        }
+
+        var deferred = owner.Frame + 1 == frame ? owner.Deferred : string.Empty;
+        var text = source.TypedText;
+        // Let every surface process a focus-changing click before routing text from that input frame.
+        var click = source.WasMouseButtonPressed(SilkMouseButton.Left);
+        owner.Frame = frame;
+        owner.Text = click ? deferred : deferred + text;
+        owner.Deferred = click ? text : string.Empty;
+        owner.Delivered = false;
+    }
+
     static InputActionsAsset Copy(InputActionsAsset asset) => new()
     {
         Maps = [.. asset.Maps.Select(static map => new InputActionMap
@@ -72,6 +144,7 @@ public sealed class UiNavigationInput : IUiFrameInput, ISemanticInputCapability
     /// <summary>Samples actions once before Guinevere begins a frame, with an unscaled delta in seconds.</summary>
     public void BeginFrame(float deltaTime, bool textInputFocused = false)
     {
+        CaptureText();
         editingText = textInputFocused;
         elapsed += float.IsFinite(deltaTime) && deltaTime > 0f ? deltaTime : 0;
         Array.Clear(pressed);
@@ -171,7 +244,16 @@ public sealed class UiNavigationInput : IUiFrameInput, ISemanticInputCapability
     public bool IsMouseButtonUp(MouseButton button) => pointer.IsMouseButtonUp(button);
 
     /// <inheritdoc/>
-    public string GetTypedCharacters() => pointer.GetTypedCharacters();
+    public string GetTypedCharacters()
+    {
+        if (source is null || textGui is null) { return pointer.GetTypedCharacters(); }
+        if (!textInteractive || !textGui.Focus.IsTextInputFocused) { return string.Empty; }
+        var owner = textOwners.GetValue(source, static _ => new TextOwner());
+        if (owner.Gui is not null && !ReferenceEquals(owner.Gui, textGui)) { return string.Empty; }
+        if (owner.Delivered || owner.Text.Length == 0) { return string.Empty; }
+        owner.Delivered = true;
+        return owner.Text;
+    }
 
     /// <inheritdoc/>
     public string GetClipboardText() => pointer.GetClipboardText();
