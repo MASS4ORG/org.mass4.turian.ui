@@ -146,7 +146,11 @@ public sealed class UiLivePluginTests : IDisposable
             .AddSingleton(provider => new AssetWorkspace(assets, settings, null, provider))
             .BuildServiceProvider();
         var workspace = services.GetRequiredService<AssetWorkspace>();
-        var opener = new AssetOpenService(types, workspace, null!, new NodeInspectorController(assets), null!,
+        var notifications = new EditorNotifications();
+        var launcher = new ExternalEditorLauncher(Substitute.For<IExternalEditorRegistry>(), notifications,
+            NullLogger.Instance);
+        var code = new CodeOpener(settings, launcher, notifications, NullLogger.Instance);
+        var opener = new AssetOpenService(types, workspace, null!, new NodeInspectorController(assets), code,
             NullLogger.Instance, importer);
         using var lifetime = new UiLivePlugin().Activate(Context(services));
         var entry = creation.Kinds.Single(static kind => kind.MenuPath == "UI Document");
