@@ -15,10 +15,6 @@ public sealed class UiPalettePanel(AssetWorkspace workspace, string documentId)
     public const string PanelId = "turian.ui.palette";
 
     // The narrowest tile; the tiles of a row share what is left of the panel's width.
-    const float TileWidth = 76f;
-    const float TileHeight = 52f;
-    const float TileGap = 4f;
-    const float IconSize = 22f;
 
     static ThemeTokens Theme => UiBuilderStyle.Theme;
 
@@ -68,7 +64,7 @@ public sealed class UiPalettePanel(AssetWorkspace workspace, string documentId)
             return;
         }
 
-        var (narrowest, gap) = (Theme.Scale(TileWidth), Theme.Scale(TileGap));
+        var (narrowest, gap) = (Theme.LabelWidth * 0.8f, Theme.Spacing);
         var columns = Math.Max(1f, MathF.Floor((rowWidth + gap) / (narrowest + gap)));
         // Rounded down, since a row that is a fraction too wide wraps its last tile.
         var width = rowWidth > 0f ? MathF.Floor((rowWidth - ((columns - 1f) * gap)) / columns) : narrowest;
@@ -83,7 +79,7 @@ public sealed class UiPalettePanel(AssetWorkspace workspace, string documentId)
             }
 
             using (gui.Node(-1, -1, "ui/palette/tiles/" + group.Key).ExpandWidth().Direction(Axis.Horizontal)
-                       .Gap(Theme.Scale(TileGap)).Wrap(0).Enter())
+                       .Gap(Theme.Spacing).Wrap(0).Enter())
             {
                 foreach (var entry in group)
                 {
@@ -102,13 +98,13 @@ public sealed class UiPalettePanel(AssetWorkspace workspace, string documentId)
     static void GroupHeader(Gui gui, UiWorkspaceDocument open, string category, bool folded)
     {
         using (gui.Node(-1, UiBuilderStyle.Row, "ui/palette/group/" + category).ExpandWidth()
-                   .Direction(Axis.Horizontal).Gap(UiBuilderStyle.Gap).Padding(Theme.Scale(Theme.Spacing), 0)
+                   .Direction(Axis.Horizontal).Gap(UiBuilderStyle.Gap).Padding(Theme.Spacing, 0)
                    .AlignContentY(0.5f).Enter())
         {
             var interactable = gui.GetInteractable();
             var hot = interactable.OnHover();
-            gui.DrawBackgroundRect(hot ? Theme.Hover : Theme.Chrome, Theme.Scale(Theme.RadiusSmall));
-            gui.Icon(gui.ResolveIcon(folded ? Icons.CaretRight : Icons.CaretDown), Theme.Text(9f), Theme.InkDim);
+            gui.DrawBackgroundRect(hot ? Theme.Hover : Theme.Chrome, Theme.RadiusSmall);
+            gui.Icon(gui.ResolveIcon(folded ? Icons.CaretRight : Icons.CaretDown), Theme.FontSizeTiny, Theme.InkDim);
             gui.DrawText(category, UiBuilderStyle.FontSize, Theme.InkDim, centerInRect: false);
             if (gui.Pass == Pass.Pass2Render && hot && interactable.OnClick())
             {
@@ -129,8 +125,8 @@ public sealed class UiPalettePanel(AssetWorkspace workspace, string documentId)
     {
         // Two documents can declare templates of the same name.
         var id = "ui/palette/entry/" + entry.Category + "/" + (entry.Source is null ? entry.Name : entry.Source + "/" + entry.Name);
-        using (gui.Node(width, Theme.Scale(TileHeight), id).Direction(Axis.Vertical)
-                   .Gap(Theme.Scale(TileGap)).AlignContent(0.5f).Enter())
+        using (gui.Node(width, Theme.RowHeight * 2.6f, id).Direction(Axis.Vertical)
+                   .Gap(Theme.Spacing).AlignContent(0.5f).Enter())
         {
             var interactable = gui.GetInteractable();
             var hot = interactable.OnHover();
@@ -141,12 +137,12 @@ public sealed class UiPalettePanel(AssetWorkspace workspace, string documentId)
 
             if (hot)
             {
-                gui.DrawBackgroundRect(Theme.Hover, Theme.Scale(Theme.RadiusSmall));
+                gui.DrawBackgroundRect(Theme.Hover, Theme.RadiusSmall);
             }
 
             gui.ClipContent();
-            gui.Icon(UiWidgetIcons.For(entry.IconName), Theme.Scale(IconSize), hot ? Theme.Accent : Theme.Ink);
-            gui.DrawText(entry.Name, Theme.Text(Theme.FontSizeSmall), hot ? Theme.Ink : Theme.InkDim);
+            gui.Icon(UiWidgetIcons.For(entry.IconName), Theme.RowHeight, hot ? Theme.Accent : Theme.Ink);
+            gui.DrawText(entry.Name, Theme.FontSizeSmall, hot ? Theme.Ink : Theme.InkDim);
             gui.Tooltip(gui.CurrentNode,
                 entry.Description.Length > 0 ? $"{entry.Name}: {entry.Description}" : entry.Name, maxWidth: 320);
 

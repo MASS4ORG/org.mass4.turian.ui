@@ -4,6 +4,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+- Change: take sizes from the theme
 - Added: each screen-space panel keeps its own scale
 - Added: templates shared between documents #429
 - Added: canvas toolbar #431

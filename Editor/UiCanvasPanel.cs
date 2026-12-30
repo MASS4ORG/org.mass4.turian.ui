@@ -46,7 +46,7 @@ public sealed partial class UiCanvasPanel(AssetWorkspace workspace, string docum
 
     void Canvas(Gui gui, UiWorkspaceDocument open)
     {
-        using (gui.Node(-1, -1, "ui/canvas").Expand().Direction(Axis.Vertical).Gap(Theme.Scale(Theme.Spacing)).Enter())
+        using (gui.Node(-1, -1, "ui/canvas").Expand().Direction(Axis.Vertical).Gap(Theme.Spacing).Enter())
         {
             using (gui.Node(-1, -1, "ui/canvas/row").Expand().Direction(Axis.Horizontal).Gap(UiBuilderStyle.Gap).Enter())
             {
@@ -109,7 +109,7 @@ public sealed partial class UiCanvasPanel(AssetWorkspace workspace, string docum
     void DataEditor(Gui gui, UiWorkspaceDocument open)
     {
         var preview = open.Preview;
-        var gap = Theme.Scale(Theme.Spacing);
+        var gap = Theme.Spacing;
         using (gui.Node(-1, -1, "ui/data").ExpandWidth().Direction(Axis.Vertical).Gap(gap).Enter())
         {
             using (gui.Node(-1, UiBuilderStyle.Row, "ui/data/header").ExpandWidth().Direction(Axis.Horizontal)
@@ -117,19 +117,19 @@ public sealed partial class UiCanvasPanel(AssetWorkspace workspace, string docum
             {
                 var title = preview.DataError is { } error ? "Invalid JSON: " + error : "Preview data (JSON)";
                 UiBuilderStyle.Text(gui, title, "data/title", preview.DataError is null ? Theme.InkDim : Theme.Error);
-                if (UiBuilderStyle.Button(gui, "Seed", "data/seed", Theme.Scale(48f),
+                if (UiBuilderStyle.Button(gui, "Seed", "data/seed", Theme.HeaderHeight * 2f,
                         tooltip: "Fill in a sample for every binding path the document uses"))
                 {
                     open.Defer(() => open.Views.SetData(UiPreviewData.Seed(open.Session.Tree)));
                 }
 
-                if (UiBuilderStyle.Button(gui, "Clear", "data/clear", Theme.Scale(48f), preview.DataJson.Length > 0))
+                if (UiBuilderStyle.Button(gui, "Clear", "data/clear", Theme.HeaderHeight * 2f, preview.DataJson.Length > 0))
                 {
                     open.Defer(() => open.Views.SetData(string.Empty));
                 }
             }
 
-            using (gui.Node(-1, Theme.Scale(140f), "ui/data/body").ExpandWidth().Enter())
+            using (gui.Node(-1, Theme.FieldWidth * 0.7f, "ui/data/body").ExpandWidth().Enter())
             {
                 var typed = preview.DataJson;
                 gui.TextArea(ref typed, "{ \"Title\": \"Sample\", \"Items\": [ { \"Name\": \"One\" } ] }",
@@ -143,7 +143,7 @@ public sealed partial class UiCanvasPanel(AssetWorkspace workspace, string docum
     }
 
     // The ruler strips take a band along the top and left edges of the canvas area, only while they show.
-    float Inset(UiWorkspaceDocument open) => open.Views.View.RulersVisible ? Theme.Scale(RulerThickness) : 0f;
+    float Inset(UiWorkspaceDocument open) => open.Views.View.RulersVisible ? Theme.HeaderHeight : 0f;
 
     // The preview's rectangle in viewport coordinates, which the pan, zoom and rulers all read.
     Rect Placed(UiWorkspaceDocument open, SKImage image) => UiCanvasGeometry.Place(image.Width, image.Height,

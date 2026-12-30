@@ -109,7 +109,7 @@ public sealed partial class UiCanvasPanel
         using (gui.Node(-1, UiBuilderStyle.Row).ExpandWidth().Direction(Axis.Horizontal)
                    .Gap(UiBuilderStyle.Gap).Enter())
         {
-            if (UiBuilderStyle.Button(gui, diagnosticsOpen ? "Hide" : "Show", "diagnostics/toggle", Theme.Scale(48f)))
+            if (UiBuilderStyle.Button(gui, diagnosticsOpen ? "Hide" : "Show", "diagnostics/toggle", Theme.HeaderHeight * 2f))
             {
                 open.Defer(() => diagnosticsOpen = !diagnosticsOpen);
             }
@@ -131,7 +131,7 @@ public sealed partial class UiCanvasPanel
     protected override void DrawOutdated(Gui gui, AssetWrapper outdated)
     {
         base.DrawOutdated(gui, outdated);
-        if (UiBuilderStyle.Button(gui, "Save and reopen", "outdated/reopen", Theme.Scale(120f)))
+        if (UiBuilderStyle.Button(gui, "Save and reopen", "outdated/reopen", Theme.LabelWidth * 1.25f))
         {
             SaveAndReopen(outdated);
         }

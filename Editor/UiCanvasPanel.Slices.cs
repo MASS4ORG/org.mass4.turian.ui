@@ -52,7 +52,7 @@ public sealed partial class UiCanvasPanel
             slices = (target.Id, text, target.InsetsIn(open));
         }
 
-        var width = Theme.Scale(240f);
+        var width = Theme.FieldWidth * 1.2f;
         using (gui.Node(width, -1, "ui/slices").ExpandHeight().Direction(Axis.Vertical).Gap(UiBuilderStyle.Gap).Enter())
         {
             gui.ScrollY();
@@ -60,19 +60,19 @@ public sealed partial class UiCanvasPanel
                        .Gap(UiBuilderStyle.Gap).Enter())
             {
                 UiBuilderStyle.Text(gui, "Slices", "slices/title", Theme.InkDim);
-                if (UiBuilderStyle.Button(gui, "Clear", "slices/clear", Theme.Scale(48f), !string.IsNullOrEmpty(text)))
+                if (UiBuilderStyle.Button(gui, "Clear", "slices/clear", Theme.HeaderHeight * 2f, !string.IsNullOrEmpty(text)))
                 {
                     Write(null);
                 }
 
-                if (UiBuilderStyle.Button(gui, "Close", "slices/close", Theme.Scale(48f)))
+                if (UiBuilderStyle.Button(gui, "Close", "slices/close", Theme.HeaderHeight * 2f))
                 {
                     open.Defer(() => SlicesOpen = false);
                 }
             }
 
             var insets = slices.Insets;
-            var changed = gui.NineSliceEditor(target.Image, ref insets, width, Theme.Scale(180f), id: "ui/slices/editor")
+            var changed = gui.NineSliceEditor(target.Image, ref insets, width, Theme.FieldWidth * 0.9f, id: "ui/slices/editor")
                 .Changed;
             // Whole pixels, as they are written; a drag counts from where it began, so rounding loses nothing.
             insets = new Insets(MathF.Round(insets.Left), MathF.Round(insets.Top), MathF.Round(insets.Right),
@@ -83,7 +83,7 @@ public sealed partial class UiCanvasPanel
                 Write(insets);
             }
 
-            gui.NineSlicePreview(target.Image, insets, id: "ui/slices/preview").Width(width).Height(Theme.Scale(80f));
+            gui.NineSlicePreview(target.Image, insets, id: "ui/slices/preview").Width(width).Height(Theme.RowHeight * 4f);
         }
 
         void Write(Insets? insets)

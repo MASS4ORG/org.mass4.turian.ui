@@ -11,9 +11,9 @@
 
     <ItemGroup>
         <ProjectReference Include="$(TurianDir)Gaya/Gaya.Sdk/Gaya.Sdk.csproj"/>
-        <PackageReference Include="MASS4.Guinevere.Excalibur" Version="[7.10.0]" Condition="'$(GuinevereLocalPath)' == ''"/>
-        <PackageReference Include="MASS4.Guinevere" Version="[7.10.0]" Condition="'$(GuinevereLocalPath)' == ''"/>
-        <PackageReference Include="MASS4.Guinevere.Styling" Version="[7.10.0]" Condition="'$(GuinevereLocalPath)' == ''"/>
+        <PackageReference Include="MASS4.Guinevere.Excalibur" Version="[8.0.0]" Condition="'$(GuinevereLocalPath)' == ''"/>
+        <PackageReference Include="MASS4.Guinevere" Version="[8.0.0]" Condition="'$(GuinevereLocalPath)' == ''"/>
+        <PackageReference Include="MASS4.Guinevere.Styling" Version="[8.0.0]" Condition="'$(GuinevereLocalPath)' == ''"/>
         <ProjectReference Include="$(GuinevereLocalPath)/Guinevere.Excalibur/Guinevere.Excalibur.csproj" Condition="'$(GuinevereLocalPath)' != ''"/>
         <ProjectReference Include="$(GuinevereLocalPath)/Guinevere/Guinevere.csproj" Condition="'$(GuinevereLocalPath)' != ''"/>
         <ProjectReference Include="$(GuinevereLocalPath)/Guinevere.Styling/Guinevere.Styling.csproj" Condition="'$(GuinevereLocalPath)' != ''"/>

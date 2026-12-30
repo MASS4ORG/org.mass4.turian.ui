@@ -29,7 +29,7 @@ public sealed partial class UiCanvasPanel
     void Toolbar(Gui gui, UiWorkspaceDocument open)
     {
         var view = open.Views.View;
-        var gap = Theme.Scale(Theme.Spacing);
+        var gap = Theme.Spacing;
         using (gui.Node(-1, -1, "ui/canvas/toolbar").ExpandWidth().Direction(Axis.Horizontal).Gap(gap).Wrap(0)
                    .AlignContentY(0.5f).Enter())
         {
@@ -41,7 +41,7 @@ public sealed partial class UiCanvasPanel
 
             Tooled(gui, "tool.zoom-out", "zoom/out", "Zoom out (-)", () => open.Defer(() => ZoomCenter(open, 1f / KeyZoomFactor)));
             Pick(gui, "zoom", ZoomOptions, Array.FindIndex(UiViewSizes.ZoomSteps, step => Math.Abs(step - view.Zoom) < 0.001f),
-                74f, UiViewSizes.ZoomLabel(view.Zoom), index => open.Defer(() => ZoomTo(open, UiViewSizes.ZoomSteps[index])));
+                Theme.LabelWidth * 0.75f, UiViewSizes.ZoomLabel(view.Zoom), index => open.Defer(() => ZoomTo(open, UiViewSizes.ZoomSteps[index])));
             Tooled(gui, "tool.zoom-in", "zoom/in", "Zoom in (+)", () => open.Defer(() => ZoomCenter(open, KeyZoomFactor)));
             Tooled(gui, "tool.fit", "zoom/fit", "Fit the preview (0)", () => open.Views.SetZoom(FitZoom),
                 engaged: view.Zoom <= FitZoom);
@@ -63,13 +63,13 @@ public sealed partial class UiCanvasPanel
     {
         Pick(gui, "size", DeviceOptions,
             Array.FindIndex(UiViewSizes.Presets, preset => (preset.Width, preset.Height) == (view.Width, view.Height)),
-            170f, "Custom size", index => open.Defer(() =>
+            Theme.FieldWidth * 0.85f, "Custom size", index => open.Defer(() =>
                 open.Views.SetSize(UiViewSizes.Presets[index].Width, UiViewSizes.Presets[index].Height)));
         SizeField(gui, "size/width", view.Width, "Preview width in pixels", width => open.Views.SetSize(width, view.Height));
         SizeField(gui, "size/height", view.Height, "Preview height in pixels", height => open.Views.SetSize(view.Width, height));
         Tooled(gui, "tool.rotate", "size/rotate", "Turn the screen between landscape and portrait",
             () => open.Defer(() => open.Views.SetSize(open.Views.View.Height, open.Views.View.Width)));
-        Pick(gui, "scaling", ScalingOptions, (int)view.Scaling, 150f, string.Empty, index => open.Defer(() =>
+        Pick(gui, "scaling", ScalingOptions, (int)view.Scaling, Theme.FieldWidth * 0.75f, string.Empty, index => open.Defer(() =>
             open.Views.SetScaling((UiPreviewScaling)index, view.ReferenceWidth, view.ReferenceHeight)));
         if (view.Scaling != UiPreviewScaling.FixedPixels)
         {
@@ -93,7 +93,7 @@ public sealed partial class UiCanvasPanel
     {
         var index = selected;
         gui.Dropdown(options, ref index, placeholder, maxVisibleItems: 12, id: "ui/canvas/" + id)
-            .Width(Theme.Scale(width)).Height(UiBuilderStyle.Field);
+            .Width(width).Height(UiBuilderStyle.Field);
         if (index != selected && index >= 0)
         {
             chosen(index);
@@ -105,7 +105,7 @@ public sealed partial class UiCanvasPanel
         double typed = value;
         var node = gui.NumberField(ref typed, min: UiPreviewSession.MinimumSize, max: UiPreviewSession.MaximumSize,
             format: "0", id: "ui/canvas/" + id);
-        node.Width(Theme.Scale(54f)).Height(UiBuilderStyle.Field);
+        node.Width(Theme.MenuHeight * 1.8f).Height(UiBuilderStyle.Field);
         gui.Tooltip(node, tooltip);
         if (gui.Pass == Pass.Pass2Render && (int)typed != value)
         {
@@ -130,7 +130,7 @@ public sealed partial class UiCanvasPanel
         }
 
         using (gui.Node(-1, UiBuilderStyle.Row, "ui/canvas/trail").ExpandWidth().Direction(Axis.Horizontal)
-                   .Gap(Theme.Scale(Theme.Spacing)).AlignContentY(0.5f).Enter())
+                   .Gap(Theme.Spacing).AlignContentY(0.5f).Enter())
         {
             gui.ClipContent();
             for (var i = 0; i < open.Trail.Count; i++)
@@ -141,7 +141,7 @@ public sealed partial class UiCanvasPanel
                     open.Defer(() => open.GoBack(step));
                 }
 
-                gui.Icon(gui.ResolveIcon(Icons.CaretRight), Theme.Text(9f), Theme.InkFaint);
+                gui.Icon(gui.ResolveIcon(Icons.CaretRight), Theme.FontSizeTiny, Theme.InkFaint);
             }
 
             gui.DrawText(open.ShownTitle, UiBuilderStyle.FontSize, Theme.Ink);
@@ -150,13 +150,13 @@ public sealed partial class UiCanvasPanel
 
     static bool Crumb(Gui gui, string title, string id, Guinevere.Color ink)
     {
-        using (gui.Node(-1, UiBuilderStyle.Row, "ui/" + id).Padding(Theme.Scale(Theme.Spacing), 0).AlignContentY(0.5f).Enter())
+        using (gui.Node(-1, UiBuilderStyle.Row, "ui/" + id).Padding(Theme.Spacing, 0).AlignContentY(0.5f).Enter())
         {
             var interactable = gui.GetInteractable();
             var hot = interactable.OnHover();
             if (hot)
             {
-                gui.DrawBackgroundRect(Theme.Hover, Theme.Scale(Theme.RadiusSmall));
+                gui.DrawBackgroundRect(Theme.Hover, Theme.RadiusSmall);
             }
 
             gui.DrawText(title, UiBuilderStyle.FontSize, hot ? Theme.Ink : ink);
@@ -178,12 +178,12 @@ public sealed partial class UiCanvasPanel
         // Above the element, or inside its top edge when it touches the top of the preview.
         var y = rect.Y >= height ? rect.Y - height : rect.Y;
         using (gui.Node(-1, height, "ui/canvas/tag").Absolute(rect.X, y).Direction(Axis.Horizontal)
-                   .Padding(Theme.Scale(Theme.Spacing), 0).Gap(Theme.Scale(2f)).AlignContentY(0.5f).BlockInput().Enter())
+                   .Padding(Theme.Spacing, 0).Gap(Theme.Spacing / 2f).AlignContentY(0.5f).BlockInput().Enter())
         {
             var hot = gui.GetInteractable().OnHover();
-            gui.DrawBackgroundRect(Theme.AccentFill, Theme.Scale(Theme.RadiusSmall));
+            gui.DrawBackgroundRect(Theme.AccentFill, Theme.RadiusSmall);
             var name = open.SubjectOf(target.Id).Field("name").Value is { Length: > 0 } named ? "#" + named : element.Tag;
-            gui.DrawText(name, Theme.Text(Theme.FontSizeSmall), Theme.Ink);
+            gui.DrawText(name, Theme.FontSizeSmall, Theme.Ink);
             if (gui.Pass == Pass.Pass2Render && hot && gui.Input.IsMouseButtonPressed(MouseButton.Left))
             {
                 consumed = true;

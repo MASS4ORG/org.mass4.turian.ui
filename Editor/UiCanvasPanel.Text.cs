@@ -60,7 +60,7 @@ public sealed partial class UiCanvasPanel
         }
 
         var shown = UiCanvasGeometry.ToScreen(surface, open.Preview.LayoutWidth, rect);
-        var width = Math.Max(shown.W, Theme.Scale(140f));
+        var width = Math.Max(shown.W, Theme.FieldWidth * 0.7f);
         using (gui.Node(width, UiBuilderStyle.Field, "ui/canvas/text").BlockInput()
                    .Absolute(shown.X, shown.Y + ((shown.H - UiBuilderStyle.Field) / 2f)).Enter())
         {

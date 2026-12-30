@@ -6,14 +6,14 @@ static class UiBuilderStyle
 {
     public static ThemeTokens Theme => ThemeTokens.Current;
 
-    public static float Row => Theme.Scale(Theme.RowHeight);
+    public static float Row => Theme.RowHeight;
 
-    public static float Gap => Theme.Scale(Theme.Gap);
+    public static float Gap => Theme.Gap;
 
     /// <summary>Height of a text field: a row plus the field's own padding.</summary>
-    public static float Field => Row + Theme.Scale(6f);
+    public static float Field => Row + Theme.Gap;
 
-    public static float FontSize => Theme.Text(Theme.FontSize);
+    public static float FontSize => Theme.FontSize;
 
     /// <summary>One line of text across the available width.</summary>
     public static void Text(Gui gui, string text, string id, Guinevere.Color? color = null, float? size = null)
@@ -28,10 +28,10 @@ static class UiBuilderStyle
     /// <summary>A section title on the chrome fill.</summary>
     public static void Header(Gui gui, string text, string id)
     {
-        var inset = Theme.Scale(Theme.Spacing);
+        var inset = Theme.Spacing;
         using (gui.Node(-1, Row, "ui/" + id).ExpandWidth().Padding(inset, 0).AlignContentY(0.5f).Enter())
         {
-            gui.DrawBackgroundRect(Theme.Chrome, Theme.Scale(Theme.RadiusSmall));
+            gui.DrawBackgroundRect(Theme.Chrome, Theme.RadiusSmall);
             gui.DrawText(text, FontSize, Theme.InkDim, centerInRect: false);
         }
     }
@@ -47,11 +47,11 @@ static class UiBuilderStyle
             if (gui.Pass == Pass.Pass2Render)
             {
                 gui.DrawBackgroundRect(engaged ? Theme.AccentFill : hot ? Theme.Hover : Theme.Chrome,
-                    Theme.Scale(Theme.RadiusSmall));
+                    Theme.RadiusSmall);
             }
 
             var ink = !enabled ? Theme.InkFaint : hot ? Theme.Ink : Theme.InkDim;
-            gui.DrawText(label, Theme.Text(Theme.FontSizeSmall), ink);
+            gui.DrawText(label, Theme.FontSizeSmall, ink);
             if (tooltip is not null)
             {
                 gui.Tooltip(gui.CurrentNode, tooltip, maxWidth: 320);
@@ -70,10 +70,10 @@ static class UiBuilderStyle
             var hot = enabled && interactable.OnHover();
             if (engaged || hot)
             {
-                gui.DrawBackgroundRect(engaged ? Theme.SurfaceActive : Theme.Hover, Theme.Scale(Theme.RadiusSmall));
+                gui.DrawBackgroundRect(engaged ? Theme.SurfaceActive : Theme.Hover, Theme.RadiusSmall);
             }
 
-            gui.Icon(UiWidgetIcons.For(icon), Theme.Scale(15f),
+            gui.Icon(UiWidgetIcons.For(icon), Theme.FontSizeSubtitle,
                 !enabled ? Theme.InkFaint : hot || engaged ? Theme.Ink : Theme.InkDim);
             gui.Tooltip(gui.CurrentNode, tooltip, maxWidth: 320);
             return gui.Pass == Pass.Pass2Render && hot && interactable.OnClick();
@@ -88,7 +88,7 @@ static class UiBuilderStyle
         using (gui.Node(-1, Row + Gap, "ui/" + id).ExpandWidth().Direction(Axis.Horizontal).Gap(Gap)
                    .Padding(Gap, 0).AlignContentY(0.5f).Enter())
         {
-            gui.DrawBackgroundRect(colors.Background, Theme.Scale(Theme.Radius));
+            gui.DrawBackgroundRect(colors.Background, Theme.Radius);
             using (gui.Node(-1, Row, "ui/" + id + "/text").Expand().AlignContentY(0.5f).Enter())
             {
                 gui.ClipContent();
@@ -97,7 +97,7 @@ static class UiBuilderStyle
 
             for (var i = 0; i < actions.Length; i++)
             {
-                if (Button(gui, actions[i], id + "/action" + i, Theme.Scale(72f)))
+                if (Button(gui, actions[i], id + "/action" + i, Theme.HeaderHeight * 3f))
                 {
                     clicked = i;
                 }

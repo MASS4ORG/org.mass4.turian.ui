@@ -101,7 +101,7 @@ public sealed partial class UiManager : IUiPresenter
             .OrderBy(c => c.SortOrder)
             .ToArray();
 
-        DiagnoseChange("panels", $"{found.Count} found, {panels.Length} eligible");
+        // DiagnoseChange("panels", $"{found.Count} found, {panels.Length} eligible");
         var layers = new List<UiLayer>(panels.Length);
         foreach (var panel in panels)
         {

@@ -2,9 +2,6 @@ namespace Turian.Editor.UI;
 
 public sealed partial class UiCanvasPanel
 {
-    const float RulerThickness = 26f;
-    const float MinTickSpacing = 64f;
-    const float TickLength = 6f;
 
     // The ticks of each strip, decided in the build pass so both passes lay out the same label nodes.
     readonly List<float> topTicks = [];
@@ -50,12 +47,12 @@ public sealed partial class UiCanvasPanel
         for (var i = 0; i < ticks.Count; i++)
         {
             var along = ((top ? placed.X : placed.Y) + (ticks[i] * scale)) - (top ? viewport.X : viewport.Y);
-            var label = top ? new Rect(along + 2, 0, Theme.Scale(40f), inset) : new Rect(0, along + 2, inset, Theme.Scale(14f));
+            var label = top ? new Rect(along + 2, 0, Theme.RowHeight * 2f, inset) : new Rect(0, along + 2, inset, Theme.FontSizeSubtitle);
             using (gui.Node(label.W, label.H, $"ui/canvas/ruler/{(top ? "x" : "y")}/{i}").Absolute(label.X, label.Y)
                        .Enter())
             {
                 // Text is laid out in the build pass, so both passes must reach it.
-                gui.DrawText(UiRulerScale.Label(ticks[i]), Theme.Text(Theme.FontSizeSmall), Theme.InkDim,
+                gui.DrawText(UiRulerScale.Label(ticks[i]), Theme.FontSizeSmall, Theme.InkDim,
                     centerInRect: false);
             }
         }
@@ -74,7 +71,7 @@ public sealed partial class UiCanvasPanel
         var origin = top ? placed.X : placed.Y;
         var start = top ? viewport.X : viewport.Y;
         var length = top ? viewport.W : viewport.H;
-        var step = UiRulerScale.Step(scale, Theme.Scale(MinTickSpacing));
+        var step = UiRulerScale.Step(scale, Theme.FieldHeight * 2f);
         return [.. UiRulerScale.Ticks((start - origin) / scale, (start + length - origin) / scale, step)];
     }
 
@@ -84,7 +81,7 @@ public sealed partial class UiCanvasPanel
         gui.DrawBackgroundRect(Theme.Chrome);
         var placed = ScreenPlaced(open, image);
         var scale = placed.W / open.Preview.LayoutWidth;
-        var tick = Theme.Scale(TickLength);
+        var tick = Theme.Gap;
         foreach (var value in ticks)
         {
             var at = (top ? placed.X : placed.Y) + (value * scale);
