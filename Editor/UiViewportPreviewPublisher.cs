@@ -203,7 +203,7 @@ public sealed class UiViewportPreviewPublisher : IDisposable
             entry.Tree = session.Tree;
             try
             {
-                entry.Document = UiXmlParser.Parse(session.Tree.Source, session.Path);
+                entry.Document = UiXmlParser.Parse(session.Tree.Source);
                 entry.Version++;
             }
             catch (Exception exception) when (exception is UiParseException or ArgumentException or XmlException)

@@ -95,7 +95,7 @@ public sealed partial class UiManager
         }
 
         var built = new CachedRenderer(panel, panel.Document.AssetId, key, renderer,
-            DocumentSheetsOf(db, document, docAsset.RelativePath), Preview: preview, Sink: SinkFor(panel));
+            DocumentSheetsOf(db, document, docAsset.Id), Preview: preview, Sink: SinkFor(panel));
         SyncStyleSheets(built, db);
         return previewRenderers[panel.Id] = built;
     }

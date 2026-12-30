@@ -223,7 +223,7 @@ public sealed class UiLivePluginTests : IDisposable
 
         Assert.Equal([Path.Combine(assets, "NewUI.ui"), Path.Combine(assets, "NewStyle.pss")], created);
         Assert.Equal(Path.Combine(assets, "NewUI 1.ui"), second);
-        Assert.NotNull(UiXmlParser.Parse(File.ReadAllText(created[0]), created[0]).Root);
+        Assert.NotNull(UiXmlParser.Parse(File.ReadAllText(created[0])).Root);
         Assert.NotEmpty(UiStyleSheetAsset.LoadContent(created[1]).Rules);
     }
 

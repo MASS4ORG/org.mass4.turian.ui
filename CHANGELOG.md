@@ -4,6 +4,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [3.0.0]
+
+- Changed: assets found by path in games without a shipped `assetCatalog.json`
+- Fixed: imported documents no longer store their absolute path
+- Removed: `UiDocument.SourcePath`
+
+## [2.5.0]
+
 - Added: palette panel #430 #431
 - Added: UI text translated through `ITextLocalizer`
 - Added: `UiPointerService` hit test

@@ -63,7 +63,7 @@ public sealed class UiDocumentAsset : Asset
         {
             using var stream = provider.GetAssetStream();
             using var reader = new StreamReader(stream);
-            return ParseText(reader.ReadToEnd(), RelativePath);
+            return ParseText(reader.ReadToEnd());
         }
         catch (Exception ex) when (ex is IOException or UiParseException or JsonException)
         {
@@ -87,18 +87,17 @@ public sealed class UiDocumentAsset : Asset
     public static UiDocument LoadContent(string absolutePath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(absolutePath);
-        return ParseText(File.ReadAllText(absolutePath), absolutePath);
+        return ParseText(File.ReadAllText(absolutePath));
     }
 
     /// <summary>Parses document text as baked JSON when it looks like JSON, otherwise as <c>.ui</c> XML.</summary>
     /// <param name="text">The document text.</param>
-    /// <param name="sourcePath">Path recorded for diagnostics, or <c>null</c>.</param>
-    public static UiDocument ParseText(string text, string? sourcePath = null)
+    public static UiDocument ParseText(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
         var trimmed = text.TrimStart();
         return trimmed.StartsWith('{')
             ? UiDocument.FromJson(text)
-            : UiXmlParser.Parse(text, sourcePath);
+            : UiXmlParser.Parse(text);
     }
 }

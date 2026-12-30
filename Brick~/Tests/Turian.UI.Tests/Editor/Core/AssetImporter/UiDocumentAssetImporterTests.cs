@@ -44,7 +44,9 @@ public sealed class UiDocumentAssetImporterTests
 
         var baked = Path.Combine(importDir, Assert.Single(artifacts));
         Assert.EndsWith(".amui", baked, StringComparison.Ordinal);
-        var document = UiDocument.FromJson(File.ReadAllText(baked));
+        var json = File.ReadAllText(baked);
+        Assert.DoesNotContain(Path.GetFileName(dir.Path), json);
+        var document = UiDocument.FromJson(json);
         Assert.Equal("root", document.Root.Name);
         Assert.Equal("play", document.InitialFocus);
         Assert.Equal("OnBack", document.CancelHandler);

@@ -22,7 +22,7 @@ public sealed class UiDocumentAssetImporter : IAssetImporter
     ];
 
     /// <inheritdoc/>
-    public int Version => 3;
+    public int Version => 4;
 
     /// <inheritdoc/>
     public bool IsValid(string filePath) =>
@@ -54,7 +54,7 @@ public sealed class UiDocumentAssetImporter : IAssetImporter
         UiDocument document;
         try
         {
-            document = UiXmlParser.Parse(File.ReadAllText(sourcePath), sourcePath);
+            document = UiXmlParser.Parse(File.ReadAllText(sourcePath));
         }
         catch (UiParseException ex)
         {
@@ -82,7 +82,7 @@ public sealed class UiDocumentAssetImporter : IAssetImporter
         UiDocument document;
         try
         {
-            document = UiXmlParser.Parse(File.ReadAllText(filePath), filePath);
+            document = UiXmlParser.Parse(File.ReadAllText(filePath));
         }
         catch (Exception ex) when (ex is UiParseException or IOException)
         {

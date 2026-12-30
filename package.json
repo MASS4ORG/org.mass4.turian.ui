@@ -19,8 +19,8 @@
     "org.mass4.turian.ddd": "^1.0.0"
   },
   "nuget": {
-    "MASS4.Guinevere": "7.9.0",
-    "MASS4.Guinevere.Styling": "7.9.0",
+    "MASS4.Guinevere": "7.10.0",
+    "MASS4.Guinevere.Styling": "7.10.0",
     "SkiaSharp": "4.159.0",
     "SkiaSharp.NativeAssets.Linux": "4.159.0",
     "SkiaSharp.NativeAssets.macOS": "4.159.0",

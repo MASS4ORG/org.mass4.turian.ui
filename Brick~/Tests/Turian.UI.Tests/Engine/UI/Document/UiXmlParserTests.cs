@@ -41,11 +41,10 @@ public sealed class UiXmlParserTests
     [Fact]
     public void Parse_FullDocument()
     {
-        var parsed = UiXmlParser.Parse(doc, "menu.ui");
+        var parsed = UiXmlParser.Parse(doc);
 
         Assert.Equal("Usercode.MainMenu", parsed.ControllerType);
         Assert.Equal(new[] { "Assets/UI/theme.pss", "menu.pss" }, parsed.StyleSheets);
-        Assert.Equal("menu.ui", parsed.SourcePath);
 
         Assert.True(parsed.Templates.ContainsKey("MenuButton"));
         Assert.Equal("Button", parsed.Templates["MenuButton"].Root.Tag);

@@ -491,7 +491,7 @@ public sealed partial class UiManager : IUiPresenter
         renderer.BindDataAssets(panel.DataAssets);
         renderer.BindButtons(panel.Node?.Components.OfType<ButtonComponent>() ?? []);
         var built = new CachedRenderer(panel, panel.Document.AssetId, key, renderer,
-            DocumentSheetsOf(db, document, docAsset.RelativePath), controller, null, SinkFor(panel));
+            DocumentSheetsOf(db, document, docAsset.Id), controller, null, SinkFor(panel));
         SyncStyleSheets(built, db);
         return built;
     }

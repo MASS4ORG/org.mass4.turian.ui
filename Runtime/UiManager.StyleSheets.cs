@@ -34,41 +34,19 @@ public sealed partial class UiManager
         }
     }
 
-    // The <Style src="…"> entries, resolved relative to the document's own project path.
-    static List<StyleSheet> DocumentSheetsOf(AssetDatabase db, UiDocument document, string documentPath)
-    {
-        var baseDir = Path.GetDirectoryName(documentPath)?.Replace('\\', '/') ?? string.Empty;
-        return [.. document.StyleSheets.Select(src => ResolveSheetByPath(db, baseDir, src)).OfType<StyleSheet>()];
-    }
+    // The <Style src="…"> entries, resolved beside the document or from the project root.
+    static List<StyleSheet> DocumentSheetsOf(AssetDatabase db, UiDocument document, Guid documentId) =>
+        [.. document.StyleSheets.Select(src => ResolveSheetByPath(db, documentId, src)).OfType<StyleSheet>()];
 
-    static StyleSheet? ResolveSheetByPath(AssetDatabase db, string baseDir, string src)
+    static StyleSheet? ResolveSheetByPath(AssetDatabase db, Guid documentId, string src)
     {
-        if (string.IsNullOrWhiteSpace(src) || src.StartsWith('{'))
+        if (string.IsNullOrWhiteSpace(src) || src.StartsWith('{')
+            || (db.FindBeside(documentId, src) ?? db.FindByPath(src)) is not { } record)
         {
             return null;
         }
 
-        // <Style src> is accepted both relative to the .ui file and relative to the project root.
-        var candidates = new[]
-        {
-            (baseDir.Length == 0 ? src : $"{baseDir}/{src}").Replace('\\', '/'),
-            src.Replace('\\', '/'),
-        };
-
-        var snapshot = db.GetAssetsSnapshot();
-        foreach (var relative in candidates)
-        {
-            var record = snapshot.FirstOrDefault(r =>
-                string.Equals(r.SourceRelativePath.Replace('\\', '/'), relative, StringComparison.OrdinalIgnoreCase));
-            if (record is null)
-            {
-                continue;
-            }
-
-            var asset = new UiStyleSheetAsset { Id = record.AssetId, RelativePath = record.SourceRelativePath };
-            return asset.GetContent(db);
-        }
-
-        return null;
+        var asset = new UiStyleSheetAsset { Id = record.AssetId, RelativePath = record.SourceRelativePath };
+        return asset.GetContent(db);
     }
 }

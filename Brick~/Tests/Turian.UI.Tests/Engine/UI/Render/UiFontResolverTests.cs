@@ -106,18 +106,10 @@ public sealed class UiFontResolverTests : IDisposable
         var id = Guid.NewGuid();
         var package = new OapWriter();
         package.Add(id, File.ReadAllBytes(source), "font.ttf");
+        var catalog = new RuntimeCatalog();
+        catalog.Add(new AssetRecord { AssetId = id, AssetTypeName = typeof(UiFontAsset).FullName! }, "Assets/Fonts/test.ttf");
+        package.Add(RuntimeCatalog.EntryId, catalog.ToBytes());
         content.Add("Content/fonts.oap", package.Serialize());
-        var catalog = new AssetCatalog { Version = AssetCatalog.CurrentVersion };
-        catalog.Records.Add(new AssetRecord
-        {
-            AssetId = id,
-            AssetTypeName = typeof(UiFontAsset).FullName!,
-            SourceRelativePath = "Assets/Fonts/test.ttf",
-            ImportedRelativePath = "Content/fonts.oap",
-            PrimaryContentKey = AssetRecord.CreatePrimaryContentKey(id),
-            StorageKind = AssetStorageKind.Oap,
-        });
-        content.Add(AssetDatabase.RuntimeCatalogPath, Serializer.Serialize(catalog));
         var database = new AssetDatabase();
         database.LoadRuntimeCatalog(content);
 

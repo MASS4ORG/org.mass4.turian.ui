@@ -22,7 +22,7 @@ public sealed class UiManagerFactory : IUiPresenterFactory
     public byte[] RenderPng(string documentPath, int width, int height, string? dataJson, string? projectRoot = null)
     {
         var path = Path.GetFullPath(documentPath);
-        var document = UiXmlParser.Parse(File.ReadAllText(path), path);
+        var document = UiXmlParser.Parse(File.ReadAllText(path));
         var baseDir = Path.GetDirectoryName(path)!;
         var root = projectRoot is null ? UiAssetPaths.ProjectRoot(baseDir) : Path.GetFullPath(projectRoot);
 

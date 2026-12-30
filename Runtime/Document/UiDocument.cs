@@ -28,9 +28,6 @@ public sealed class UiDocument
     /// <summary>Bindings collected from every <c>&lt;Bindings&gt;</c> block, flattened.</summary>
     public List<UiBinding> Bindings { get; init; } = [];
 
-    /// <summary>Project-relative path the document was loaded from, for diagnostics. Optional.</summary>
-    public string? SourcePath { get; init; }
-
     static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,

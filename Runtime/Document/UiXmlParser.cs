@@ -20,9 +20,8 @@ public static class UiXmlParser
 
     /// <summary>Parses <paramref name="xml"/> into a document.</summary>
     /// <param name="xml">The <c>.ui</c> document text.</param>
-    /// <param name="sourcePath">Optional path recorded on the document for diagnostics.</param>
     /// <exception cref="UiParseException">The document is not well-formed <c>.ui</c> XML.</exception>
-    public static UiDocument Parse(string xml, string? sourcePath = null)
+    public static UiDocument Parse(string xml)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(xml);
 
@@ -103,7 +102,6 @@ public static class UiXmlParser
             Templates = templates,
             Root = visualRoot,
             Bindings = bindings,
-            SourcePath = sourcePath,
         };
     }
 

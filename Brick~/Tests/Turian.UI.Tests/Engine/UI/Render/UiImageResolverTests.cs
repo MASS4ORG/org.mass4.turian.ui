@@ -118,18 +118,10 @@ public sealed class UiImageResolverTests : IDisposable
         var id = Guid.NewGuid();
         var package = new OapWriter();
         package.Add(id, File.ReadAllBytes(source), "image.png");
+        var catalog = new RuntimeCatalog();
+        catalog.Add(new AssetRecord { AssetId = id, AssetTypeName = typeof(TextureAsset).FullName! }, "Assets/Textures/button.png");
+        package.Add(RuntimeCatalog.EntryId, catalog.ToBytes());
         content.Add("Content/images.oap", package.Serialize());
-        var catalog = new AssetCatalog { Version = AssetCatalog.CurrentVersion };
-        catalog.Records.Add(new AssetRecord
-        {
-            AssetId = id,
-            AssetTypeName = typeof(TextureAsset).FullName!,
-            SourceRelativePath = "Assets/Textures/button.png",
-            ImportedRelativePath = "Content/images.oap",
-            PrimaryContentKey = AssetRecord.CreatePrimaryContentKey(id),
-            StorageKind = AssetStorageKind.Oap,
-        });
-        content.Add(AssetDatabase.RuntimeCatalogPath, Serializer.Serialize(catalog));
         var database = new AssetDatabase();
         database.LoadRuntimeCatalog(content);
 

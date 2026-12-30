@@ -166,7 +166,7 @@ public sealed partial class UiPreviewSession : IDisposable
         UiDocument document;
         try
         {
-            document = UiXmlParser.Parse(tree.Source, session.Path);
+            document = UiXmlParser.Parse(tree.Source);
         }
         catch (UiParseException exception)
         {

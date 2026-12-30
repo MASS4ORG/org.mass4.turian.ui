@@ -94,8 +94,8 @@ public sealed class UiFontResolver
         return null;
     }
 
-    AssetRecord? FindAsset(string normalized) => database?.GetAssetsSnapshot().FirstOrDefault(record =>
-        string.Equals(record.SourceRelativePath.Replace('\\', '/'), normalized, StringComparison.OrdinalIgnoreCase));
+    // A built game has no source paths to compare, only the database can match one.
+    AssetRecord? FindAsset(string normalized) => database?.FindByPath(normalized);
 
     static Font? FromFile(string path)
     {
