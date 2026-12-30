@@ -38,6 +38,8 @@ public sealed class ProgressBarWidget : UiWidget
         var vertical = Orientation == UiOrientation.Vertical;
         var node = ui.Node(modifiers: Modifiers(fraction is null, vertical));
 
+        UiInputParts.BarFallback(ui, node, vertical);
+
         using (node.Enter())
         {
             ui.ReportBounds(node);
@@ -52,13 +54,28 @@ public sealed class ProgressBarWidget : UiWidget
                 gui.RequestFrame();
             }
 
+            // While no rule styles the bar, it is drawn in the text color.
+            var style = gui.ResolvePart("fill", StyleState.None, null);
+            var plain = !UiInputParts.HasBox(style);
+            if (plain && ui.Style("background-color").Length == 0 && ui.Style("background-image").Length == 0)
+            {
+                gui.DrawRect(gui.CurrentNode.InnerRect, UiInputParts.Faint(UiInputParts.Ink(ui, style)));
+            }
+
             var chunk = ui.StyleFloat("indeterminate-size", defaultIndeterminateSize);
             var speed = ui.StyleFloat("indeterminate-speed", defaultIndeterminateSpeed);
             var fill = ProgressBehavior.Fill(gui.CurrentNode.InnerRect, fraction, vertical, gui.Clock.Elapsed, chunk,
                 speed);
             if (fill.W > 0f && fill.H > 0f)
             {
-                gui.DrawStyledBox(gui.ResolvePart("fill", StyleState.None, null), fill);
+                if (plain)
+                {
+                    gui.DrawRect(fill, UiInputParts.Ink(ui, style));
+                }
+                else
+                {
+                    gui.DrawStyledBox(style, fill);
+                }
             }
         }
     }

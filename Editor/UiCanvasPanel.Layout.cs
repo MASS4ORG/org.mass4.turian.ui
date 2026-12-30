@@ -28,7 +28,7 @@ public sealed partial class UiCanvasPanel
             {
                 var layout = layouts[i];
                 Fill(gui, placed, imageWidth, UiLayoutOverlay.Padding(rects[i], layout.Padding),
-                    new Guinevere.Color(Theme.Accent, PaddingAlpha));
+                    new Guinevere.Color(Theme.Info, PaddingAlpha));
                 Fill(gui, placed, imageWidth, UiLayoutOverlay.Margin(rects[i], layout.Margin),
                     new Guinevere.Color(Theme.Warning, MarginAlpha));
                 if (layout.GapIsFixed)
@@ -43,14 +43,14 @@ public sealed partial class UiCanvasPanel
     void GapBands(Gui gui, UiWorkspaceDocument open, Rect placed, float imageWidth, UiNodeId id, Rect parent,
         UiElementLayout layout)
     {
-        var element = open.Session.Tree.Find(id);
+        var element = open.Outline.Find(open.Styled(id));
         if (element is null)
         {
             return;
         }
 
         var boxes = new List<UiLayoutBox>();
-        foreach (var child in element.Elements)
+        foreach (var child in element.Children)
         {
             var rects = open.Preview.RectsOf(child.Id);
             var layouts = open.Preview.LayoutsOf(child.Id);
@@ -90,7 +90,7 @@ public sealed partial class UiCanvasPanel
             {
                 if (gui.Pass == Pass.Pass2Render)
                 {
-                    gui.DrawBackgroundRect(reason is null ? Theme.Accent : Theme.InkFaint);
+                    gui.DrawBackgroundRect(reason is null ? Theme.Info : Theme.InkFaint);
                 }
 
                 if (reason is not null)

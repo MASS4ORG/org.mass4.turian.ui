@@ -68,8 +68,11 @@ public sealed partial class UiWidgetContext
         IReadOnlyList<string>? modifiers = null, bool disabled = false, bool attributeSize = true,
         Action<LayoutNode>? configure = null)
     {
+        var unavailable = disabled || !renderer.IsEnabled(el);
+        // Resolved before the node exists, so descendant selectors match from its parent.
+        var placement = PlacementStyle(el, classes ?? el.Classes, modifiers, unavailable);
         var node = Gui.StyledNode(el.Tag, classes ?? el.Classes, el.Name, modifiers: modifiers,
-            disabled: disabled || !renderer.IsEnabled(el));
+            disabled: unavailable);
         configure?.Invoke(node);
         if (attributeSize)
         {
@@ -77,7 +80,42 @@ public sealed partial class UiWidgetContext
         }
 
         UiStyleApplier.Apply(node, el.InlineStyle);
+        UiStyleApplier.ApplyPlacement(Gui, node, placement);
         return node;
+    }
+
+    static readonly string[] boxProperties =
+        ["width", "height", "position", "left", "top", "right", "bottom", "aspect-ratio"];
+
+    /// <summary>Whether the element's attributes or style size or place it.</summary>
+    internal bool HasBoxStyle()
+    {
+        if (Element.Attributes.ContainsKey("width") || Element.Attributes.ContainsKey("height"))
+        {
+            return true;
+        }
+
+        var style = PlacementStyle(Element, Element.Classes, null, !renderer.IsEnabled(Element));
+        return boxProperties.Any(property => style(property) is not null);
+    }
+
+    // Guinevere's own styling ignores the placement properties and does not hand out what it resolved for a node.
+    // shortcut: a `#name` rule under an ancestor selector does not place; match through the node's target once
+    // Guinevere exposes it.
+    Func<string, string?> PlacementStyle(UiElement el, IReadOnlyList<string> classes,
+        IReadOnlyList<string>? modifiers, bool disabled)
+    {
+        if (Gui.StyleSheets.Count == 0)
+        {
+            return property => el.InlineStyle.GetValueOrDefault(property);
+        }
+
+        var state = disabled ? StyleState.Disabled : StyleState.None;
+        var matched = Gui.ResolvePart(el.Tag, state, modifiers ?? classes, classes);
+        var plain = Gui.ResolveStyle(el.Tag, classes, null, state, modifiers ?? classes);
+        var named = el.Name is null ? plain : Gui.ResolveStyle(el.Tag, classes, el.Name, state, modifiers ?? classes);
+        return property => el.InlineStyle.GetValueOrDefault(property)
+            ?? (named.Get(property) != plain.Get(property) ? named.Get(property) : matched.Get(property));
     }
 
     /// <summary>Reports a node of another element (a tab header) drawn on behalf of this widget.</summary>

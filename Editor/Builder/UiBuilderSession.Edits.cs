@@ -106,7 +106,7 @@ public sealed partial class UiBuilderSession
     {
         var before = new Snapshot(tree, [.. selection]);
         tree = next;
-        selection = [.. (select ?? selection).Where(id => tree.Find(id) is not null)];
+        selection = [.. (select ?? selection).Where(CanSelect)];
         LastError = null;
         Record(label, key, before);
         Touch();

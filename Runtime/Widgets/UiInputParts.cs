@@ -6,6 +6,9 @@ namespace Turian.Engine.UI;
 /// </summary>
 static class UiInputParts
 {
+    const float barLength = 120f;
+    const float barThickness = 16f;
+
     /// <summary>Whether a rule gives a part a visible box: a fill, an image or a border.</summary>
     public static bool HasBox(ResolvedStyle style) => style.Has("background-color") || style.Has("background")
         || style.Has("background-image") || style.Has("border-color") || style.Has("border-width");
@@ -13,6 +16,9 @@ static class UiInputParts
     /// <summary>The text color of a part: its own rule, else the element's, else white.</summary>
     public static GuiColor Ink(UiWidgetContext ui, ResolvedStyle part) =>
         part.GetColor("color") ?? (UiValue.TryColor(ui.Style("color"), out var color) ? color : GuiColor.White);
+
+    /// <summary>A color for what lies behind something drawn in <paramref name="ink"/>.</summary>
+    public static GuiColor Faint(GuiColor ink) => GuiColor.FromArgb(ink.A / 4, ink.R, ink.G, ink.B);
 
     /// <summary>
     /// A styled node of a part, with <paramref name="width"/> and <paramref name="height"/> applied only when its
@@ -59,6 +65,26 @@ static class UiInputParts
         {
             node.Height(height);
         }
+    }
+
+    /// <summary>
+    /// Keeps a bar such as a slider visible when nothing gives it a size: it gets a least length and thickness, which
+    /// its container may still stretch.
+    /// </summary>
+    public static void BarFallback(UiWidgetContext ui, LayoutNode node, bool vertical)
+    {
+        if (!Sized("width"))
+        {
+            node.MinWidth(vertical ? barThickness : barLength);
+        }
+
+        if (!Sized("height"))
+        {
+            node.MinHeight(vertical ? barLength : barThickness);
+        }
+
+        bool Sized(string side) => ui.Element.Attributes.ContainsKey(side) || ui.Style(side).Length > 0
+            || ui.Style("min-" + side).Length > 0 || ui.Style("max-" + side).Length > 0;
     }
 
     /// <summary>

@@ -2,7 +2,9 @@
 
 namespace Turian.Engine.UI;
 
-/// <summary>Gives hosts a <see cref="UiManager"/> without naming it, and renders single documents for previews.</summary>
+/// <summary>
+/// Gives hosts a <see cref="UiManager"/> without naming it, and renders single documents for previews.
+/// </summary>
 public sealed class UiManagerFactory : IUiPresenterFactory
 {
     /// <inheritdoc/>
@@ -30,12 +32,15 @@ public sealed class UiManagerFactory : IUiPresenterFactory
         {
             ImageResolver = new UiImageResolver(null, root, baseDir).Resolve,
             FontResolver = new UiFontResolver(null, root, baseDir).Resolve,
+            DocumentResolver = UiDocumentResolvers.ForFiles(baseDir, root),
         };
-        foreach (var source in document.StyleSheets)
+        foreach (var reference in renderer.Composition.StyleSheets)
         {
-            if (UiAssetPaths.Resolve(source, baseDir, root, documentFirst: true) is { } stylesheet)
+            var (owner, source) = reference;
+            var directory = Path.GetDirectoryName(owner?.Path) ?? baseDir;
+            if (UiAssetPaths.Resolve(source, directory, root, documentFirst: true) is { } stylesheet)
             {
-                renderer.StyleSheets.Add(UiStyleSheetAsset.LoadContent(stylesheet));
+                renderer.AddStyleSheet(reference, UiStyleSheetAsset.LoadContent(stylesheet));
             }
             else
             {

@@ -101,9 +101,13 @@ public sealed class UiPreviewSessionTests : IDisposable
         Assert.Equal(session.Tree.Named("row"), preview.HitTest(rects[1].X + 1, rects[1].Y + 1));
     }
 
-    /// <summary>Instances map to their host and to the template element they expand, once per instance.</summary>
+    /// <summary>
+    /// What an instance draws has an id of its own per instance, and a click picks the instance until something in it
+    /// is
+    /// selected.
+    /// </summary>
     [Fact]
-    public void Bounds_TemplateInstancesMapToTheTemplateAndTheirHosts()
+    public void Bounds_TheContentOfAnInstanceBelongsToThatInstance()
     {
         var session = UiBuilderSession.CreateInMemory("""
             <UI>
@@ -119,16 +123,20 @@ public sealed class UiPreviewSessionTests : IDisposable
         var tree = session.Tree;
 
         Assert.Empty(preview.Diagnostics);
-        var badge = preview.RectsOf(tree.Elements.Single(static e => e.Attribute("class")?.Value == "badge").Id);
-        Assert.Equal(2, badge.Count);
-        Assert.NotEqual(badge[0].X, badge[1].X);
-        foreach (var instance in tree.Elements.Where(static e => e.Name == "Instance"))
-        {
-            Assert.Single(preview.RectsOf(instance.Id));
-        }
+        Assert.Empty(preview.RectsOf(tree.Elements.Single(static e => e.Attribute("class")?.Value == "badge").Id));
+        var instances = preview.Outline.Nodes.Where(static node => node.Drawn?.Instance is not null).ToList();
+        Assert.Equal(2, instances.Count);
+        var badges = instances.Select(instance => Assert.Single(instance.Children)).ToList();
+        Assert.NotEqual(badges[0].Id, badges[1].Id);
+        var rects = badges.Select(badge => Assert.Single(preview.RectsOf(badge.Id))).ToList();
+        Assert.Equal(rects, instances.Select(instance => Assert.Single(preview.RectsOf(instance.Id))));
+        Assert.NotEqual(rects[0].X, rects[1].X);
 
-        var hostHit = preview.HitTest(badge[0].X + 1, badge[0].Y + 1);
-        Assert.Equal(tree.Elements.First(static e => e.Name == "Instance").Id, hostHit);
+        Assert.Equal(badges[0].Id, preview.HitTest(rects[0].X + 1, rects[0].Y + 1));
+        Assert.Equal(instances[0].Id, preview.Pick(rects[0].X + 1, rects[0].Y + 1));
+        session.Select([badges[0].Id]);
+        Assert.Equal(badges[0].Id, preview.Pick(rects[0].X + 1, rects[0].Y + 1));
+        Assert.Equal(instances[1].Id, preview.Pick(rects[1].X + 1, rects[1].Y + 1));
     }
 
     /// <summary>Source elements that draw nothing have no bounds.</summary>
@@ -228,7 +236,9 @@ public sealed class UiPreviewSessionTests : IDisposable
         Assert.Equal(50, preview.RectsOf(session.Tree.Named("inner")).Single().W, 0.5);
     }
 
-    /// <summary>A source that does not parse keeps the last picture, drops stale bounds and reports line and column.</summary>
+    /// <summary>
+    /// A source that does not parse keeps the last picture, drops stale bounds and reports line and column.
+    /// </summary>
     [Fact]
     public void Update_MalformedSourceKeepsThePictureAndReportsTheError()
     {
@@ -292,7 +302,9 @@ public sealed class UiPreviewSessionTests : IDisposable
         Assert.All(preview.Diagnostics, static d => Assert.Equal(UiPreviewSeverity.Warning, d.Severity));
     }
 
-    /// <summary>A sheet named with different case resolves like the runtime lookup but is reported, not silently fixed.</summary>
+    /// <summary>
+    /// A sheet named with different case resolves like the runtime lookup but is reported, not silently fixed.
+    /// </summary>
     [Fact]
     public void Diagnostics_SheetCaseMismatchResolvesAndWarns()
     {

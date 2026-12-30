@@ -25,10 +25,15 @@ public sealed class ImageButtonWidget : UiWidget
     /// <summary>The image while disabled; the normal image when empty.</summary>
     public string ImageDisabled { get; set; } = string.Empty;
 
-    /// <summary>Slice insets as one, two or four numbers (<c>all</c>, <c>x,y</c>, <c>left,top,right,bottom</c>); empty draws stretched.</summary>
+    /// <summary>
+    /// Slice insets as one, two or four numbers (<c>all</c>, <c>x,y</c>, <c>left,top,right,bottom</c>); empty draws
+    /// stretched.
+    /// </summary>
     public string NineSlice { get; set; } = string.Empty;
 
-    /// <summary>The localized label drawn over the image; the element's inner text when the attribute is absent.</summary>
+    /// <summary>
+    /// The localized label drawn over the image; the element's inner text when the attribute is absent.
+    /// </summary>
     [UiText]
     public string Text { get; set; } = string.Empty;
 
@@ -88,33 +93,6 @@ public sealed class ImageButtonWidget : UiWidget
             : interactable.OnHover() ? images.Hover
             : images.Normal;
 
-        if (ParseInsets(NineSlice) is { } insets)
-        {
-            gui.DrawImageNineSlice(image, rect, insets);
-        }
-        else
-        {
-            gui.DrawImage(image, rect);
-        }
-    }
-
-    static Insets? ParseInsets(string text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return null;
-        }
-
-        var n = text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(static p => UiValue.TryFloat(p, out var f) ? f : 0f)
-            .ToArray();
-
-        return n.Length switch
-        {
-            1 => new Insets(n[0]),
-            2 => new Insets(n[0], n[1]),
-            4 => new Insets(n[0], n[1], n[2], n[3]),
-            _ => null,
-        };
+        UiSlices.Draw(gui, image, rect, UiSlices.FromAttribute(NineSlice));
     }
 }

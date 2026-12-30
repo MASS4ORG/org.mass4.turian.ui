@@ -34,9 +34,15 @@ public sealed partial class UiManager
         }
     }
 
-    // The <Style src="…"> entries, resolved beside the document or from the project root.
-    static List<StyleSheet> DocumentSheetsOf(AssetDatabase db, UiDocument document, Guid documentId) =>
-        [.. document.StyleSheets.Select(src => ResolveSheetByPath(db, documentId, src)).OfType<StyleSheet>()];
+    // The <Style src="…"> entries that style the whole panel; NewRenderer keeps the templates' own with the renderer.
+    static List<StyleSheet> DocumentSheetsOf(AssetDatabase db, UiComposition composition, Guid documentId) =>
+        [.. composition.StyleSheets
+            .Where(static sheet => !sheet.TemplatesOnly)
+            .Select(sheet => ResolveSheet(db, sheet, documentId))
+            .OfType<StyleSheet>()];
+
+    static StyleSheet? ResolveSheet(AssetDatabase db, UiStyleReference sheet, Guid documentId) =>
+        ResolveSheetByPath(db, sheet.Owner?.AssetId ?? documentId, sheet.Source);
 
     static StyleSheet? ResolveSheetByPath(AssetDatabase db, Guid documentId, string src)
     {

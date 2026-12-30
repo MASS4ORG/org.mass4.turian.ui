@@ -1,6 +1,8 @@
 namespace Turian.Tests;
 
-/// <summary>The <c>&lt;Slider&gt;</c> element: snapping, pointer, keyboard and gamepad input, binding and parts.</summary>
+/// <summary>
+/// The <c>&lt;Slider&gt;</c> element: snapping, pointer, keyboard and gamepad input, binding and parts.
+/// </summary>
 public sealed class UiSliderTests
 {
     const string sheet = """
@@ -144,7 +146,9 @@ public sealed class UiSliderTests
         Assert.Equal(0.2, model.Volume, 3);
     }
 
-    /// <summary>An unbound slider keeps its value between frames, fires <c>value-changed</c> and swaps reversed bounds.</summary>
+    /// <summary>
+    /// An unbound slider keeps its value between frames, fires <c>value-changed</c> and swaps reversed bounds.
+    /// </summary>
     [Fact]
     public void UnboundSliderKeepsItsValue()
     {
@@ -158,5 +162,20 @@ public sealed class UiSliderTests
         ui.Frames(UiFrameHarness.Pointer(150, 10, pressed: true), UiFrameHarness.Pointer(-1, -1));
         Assert.True(ui.IsColor(ui.Frame(), 140, 10, 0, 255, 0), "the clicked 80 should persist");
         Assert.Equal(1, changes);
+    }
+
+    /// <summary>Without a sheet the slider still has a size and shows its value, in the text color.</summary>
+    [Fact]
+    public void AnUnstyledSliderIsVisible()
+    {
+        var ui = new UiFrameHarness("""
+            <UI><VisualElement style="flex-direction: row"><Slider value="0.5" style="color: #ff0000" /></VisualElement></UI>
+            """);
+
+        var pixels = ui.Frame();
+
+        Assert.True(ui.IsColor(pixels, 30, 8, 255, 0, 0), "the filled half");
+        Assert.True(ui.IsColor(pixels, 60, 3, 255, 0, 0), "the thumb");
+        Assert.False(ui.IsColor(pixels, 90, 8, 255, 0, 0), "the rest is fainter");
     }
 }

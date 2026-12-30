@@ -6,14 +6,12 @@ public sealed partial class UiManager
 {
     readonly Func<Vector2, bool> hitTest;
     readonly List<Rect> pointerAreas = [];
-    float pointerScale = 1f;
     bool pointerCaptured;
     bool pressedOnUi;
     bool pointerWasDown;
     UiPointerService? pointerService;
 
-    void PublishPointerAreas(
-        Gui gui, List<(Guid Id, Action<Gui> Build, UiRenderer? Renderer, UiDocumentComponent Panel)> layers)
+    void PublishPointerAreas(IReadOnlyList<UiCanvasGroup> groups)
     {
         if (!IsPlaying || services?.GetService(typeof(UiPointerService)) is not UiPointerService service)
         {
@@ -26,33 +24,50 @@ public sealed partial class UiManager
         lock (hitLock)
         {
             pointerAreas.Clear();
-            foreach (var layer in layers)
+            foreach (var group in groups)
             {
-                if (layer.Renderer is not { } renderer)
-                {
-                    continue;
-                }
-
-                foreach (var node in renderer.PaintedNodes)
-                {
-                    AddPointerArea(node);
-                }
+                AddAreas(group);
             }
 
-            // Code-built panels report nothing, and neither do option lists, so controls and blockers are found in
-            // the frame's tree. Styling marks every styled node as interactive to test its hover, so in a document
-            // only its painted elements and blockers count. A code-built panel drawn with a style sheet counts its
-            // styled containers too, because nothing tells them from its controls.
-            foreach (var layer in gui.RootNode?.ChildNodes ?? [])
-            {
-                AddControlAreas(layer, !layers.Exists(
-                    panel => panel.Renderer is not null && layer.Id.EndsWith($"{panel.Id:N}", StringComparison.Ordinal)));
-            }
-            pointerScale = publishedScale.CanvasScale;
             // A slider or scroll drag keeps its own state, so a press that began on the UI counts as captured too.
             pointerCaptured = false;
             TrackPress();
-            pointerCaptured = pressedOnUi || gui.PointerCapture is not null;
+            pointerCaptured = pressedOnUi || groups.Any(static group => group.Canvas.Gui.PointerCapture is not null);
+        }
+    }
+
+    void AddAreas(UiCanvasGroup group)
+    {
+        var first = pointerAreas.Count;
+        foreach (var layer in group.Layers)
+        {
+            if (layer.Renderer is not { } renderer)
+            {
+                continue;
+            }
+
+            foreach (var node in renderer.PaintedNodes)
+            {
+                AddPointerArea(node);
+            }
+        }
+
+        // Code-built panels report nothing, and neither do option lists, so controls and blockers are found in
+        // the frame's tree. Styling marks every styled node as interactive to test its hover, so in a document
+        // only its painted elements and blockers count. A code-built panel drawn with a style sheet counts its
+        // styled containers too, because nothing tells them from its controls.
+        foreach (var root in group.Canvas.Gui.RootNode?.ChildNodes ?? [])
+        {
+            AddControlAreas(root, !group.Layers.Exists(
+                layer => layer.Renderer is not null && root.Id.EndsWith($"{layer.Id:N}", StringComparison.Ordinal)));
+        }
+
+        // Areas are kept in framebuffer pixels, since every canvas has its own scale.
+        var scale = group.Scale.CanvasScale;
+        for (var i = first; i < pointerAreas.Count; i++)
+        {
+            var area = pointerAreas[i];
+            pointerAreas[i] = new Rect(area.X * scale, area.Y * scale, area.W * scale, area.H * scale);
         }
     }
 
@@ -124,10 +139,9 @@ public sealed partial class UiManager
                 return true;
             }
 
-            var point = screenPixels / (pointerScale > 0f ? pointerScale : 1f);
             foreach (var area in pointerAreas)
             {
-                if (area.Contains(point))
+                if (area.Contains(screenPixels))
                 {
                     return true;
                 }

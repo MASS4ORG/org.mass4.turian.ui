@@ -88,24 +88,37 @@ public sealed partial class UiManager
             return null;
         }
 
-        var renderer = NewRenderer(db, document);
+        var renderer = NewRenderer(db, document, docAsset.Id);
         if (unsaved.Data is not null)
         {
             renderer.Bind(unsaved.Data);
         }
 
         var built = new CachedRenderer(panel, panel.Document.AssetId, key, renderer,
-            DocumentSheetsOf(db, document, docAsset.Id), Preview: preview, Sink: SinkFor(panel));
+            DocumentSheetsOf(db, renderer.Composition, docAsset.Id), Preview: preview, Sink: SinkFor(panel));
         SyncStyleSheets(built, db);
         return previewRenderers[panel.Id] = built;
     }
 
-    UiRenderer NewRenderer(AssetDatabase db, UiDocument document) => new(document)
+    UiRenderer NewRenderer(AssetDatabase db, UiDocument document, Guid documentId)
     {
-        ImageResolver = new UiImageResolver(db).Resolve,
-        FontResolver = new UiFontResolver(db).Resolve,
-        TextResolver = Localize,
-    };
+        var renderer = new UiRenderer(document)
+        {
+            DocumentResolver = UiDocumentResolvers.ForAssets(db, documentId),
+            ImageResolver = new UiImageResolver(db).Resolve,
+            FontResolver = new UiFontResolver(db).Resolve,
+            TextResolver = Localize,
+        };
+        foreach (var reference in renderer.Composition.StyleSheets.Where(static s => s.TemplatesOnly))
+        {
+            if (ResolveSheet(db, reference, documentId) is { } sheet)
+            {
+                renderer.AddStyleSheet(reference, sheet);
+            }
+        }
+
+        return renderer;
+    }
 
     void BeginHitFrame()
     {

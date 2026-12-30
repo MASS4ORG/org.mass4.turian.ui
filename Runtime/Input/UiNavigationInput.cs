@@ -1,6 +1,8 @@
 namespace Turian.Engine.UI;
 
-/// <summary>Bridges authored UI actions to Guinevere and keeps their edges stable across both rendering passes.</summary>
+/// <summary>
+/// Bridges authored UI actions to Guinevere and keeps their edges stable across both rendering passes.
+/// </summary>
 public sealed class UiNavigationInput : IUiFrameInput, ISemanticInputCapability
 {
     readonly IUiFrameInput pointer;
@@ -86,7 +88,9 @@ public sealed class UiNavigationInput : IUiFrameInput, ISemanticInputCapability
     /// <inheritdoc/>
     public InputDevice ActiveDevice { get; private set; } = new("keyboard-mouse", InputDeviceKind.KeyboardMouse);
 
-    /// <summary>Loads custom UI actions, or restores defaults for null; loading the current asset preserves edges.</summary>
+    /// <summary>
+    /// Loads custom UI actions, or restores defaults for null; loading the current asset preserves edges.
+    /// </summary>
     public void Load(InputActionsAsset? asset)
     {
         asset ??= defaults;
@@ -199,37 +203,49 @@ public sealed class UiNavigationInput : IUiFrameInput, ISemanticInputCapability
     }
 
     /// <inheritdoc/>
-    public bool IsPressed(SemanticAction action) => pressed[(int)action];
+    public bool IsPressed(SemanticAction action) => !Muted && pressed[(int)action];
 
     /// <inheritdoc/>
     public float CanvasScale { get => pointer.CanvasScale; set => pointer.CanvasScale = value; }
 
+    /// <summary>A layer above, within the same canvas, is under the pointer.</summary>
     internal bool PointerOccluded { get; set; }
 
-    /// <inheritdoc/>
-    public Vector2 MousePosition => PointerOccluded ? new Vector2(-1e9f, -1e9f) : pointer.MousePosition;
+    /// <summary>Another canvas has the pointer.</summary>
+    internal bool CanvasOccluded { get; set; }
+
+    /// <summary>Another canvas has keys, gamepad and text.</summary>
+    internal bool Muted { get; set; }
+
+    /// <summary>The pointer in this canvas's units, whether or not something hides it.</summary>
+    internal Vector2 PointerPosition => pointer.MousePosition;
+
+    bool Hidden => PointerOccluded || CanvasOccluded;
 
     /// <inheritdoc/>
-    public Vector2 MouseDelta => PointerOccluded ? Vector2.Zero : pointer.MouseDelta;
+    public Vector2 MousePosition => Hidden ? new Vector2(-1e9f, -1e9f) : pointer.MousePosition;
 
     /// <inheritdoc/>
-    public Vector2 PrevMousePosition => PointerOccluded ? MousePosition : pointer.PrevMousePosition;
+    public Vector2 MouseDelta => Hidden ? Vector2.Zero : pointer.MouseDelta;
 
     /// <inheritdoc/>
-    public float MouseWheelDelta => PointerOccluded ? 0f : pointer.MouseWheelDelta;
+    public Vector2 PrevMousePosition => Hidden ? MousePosition : pointer.PrevMousePosition;
 
     /// <inheritdoc/>
-    public bool IsAnyKeyDown => pointer.IsAnyKeyDown;
+    public float MouseWheelDelta => Hidden ? 0f : pointer.MouseWheelDelta;
 
     /// <inheritdoc/>
-    public bool IsKeyDown(KeyboardKey keyboardKey) => pointer.IsKeyDown(keyboardKey);
+    public bool IsAnyKeyDown => !Muted && pointer.IsAnyKeyDown;
 
     /// <inheritdoc/>
-    public bool IsKeyUp(KeyboardKey keyboardKey) => pointer.IsKeyUp(keyboardKey);
+    public bool IsKeyDown(KeyboardKey keyboardKey) => !Muted && pointer.IsKeyDown(keyboardKey);
 
     /// <inheritdoc/>
-    public bool IsKeyPressed(KeyboardKey keyboardKey) =>
-        (source is null || editingText || !IsNavigationKey(keyboardKey)) && pointer.IsKeyPressed(keyboardKey);
+    public bool IsKeyUp(KeyboardKey keyboardKey) => Muted || pointer.IsKeyUp(keyboardKey);
+
+    /// <inheritdoc/>
+    public bool IsKeyPressed(KeyboardKey keyboardKey) => !Muted
+        && (source is null || editingText || !IsNavigationKey(keyboardKey)) && pointer.IsKeyPressed(keyboardKey);
 
     static bool IsNavigationKey(KeyboardKey key) => key is KeyboardKey.Enter or KeyboardKey.Space
         or KeyboardKey.Escape or KeyboardKey.Left or KeyboardKey.Right or KeyboardKey.Up or KeyboardKey.Down;
@@ -238,7 +254,7 @@ public sealed class UiNavigationInput : IUiFrameInput, ISemanticInputCapability
     public bool IsMouseButtonDown(MouseButton button) => pointer.IsMouseButtonDown(button);
 
     /// <inheritdoc/>
-    public bool IsMouseButtonPressed(MouseButton button) => !PointerOccluded && pointer.IsMouseButtonPressed(button);
+    public bool IsMouseButtonPressed(MouseButton button) => !Hidden && pointer.IsMouseButtonPressed(button);
 
     /// <inheritdoc/>
     public bool IsMouseButtonUp(MouseButton button) => pointer.IsMouseButtonUp(button);
@@ -247,7 +263,7 @@ public sealed class UiNavigationInput : IUiFrameInput, ISemanticInputCapability
     public string GetTypedCharacters()
     {
         if (source is null || textGui is null) { return pointer.GetTypedCharacters(); }
-        if (!textInteractive || !textGui.Focus.IsTextInputFocused) { return string.Empty; }
+        if (Muted || !textInteractive || !textGui.Focus.IsTextInputFocused) { return string.Empty; }
         var owner = textOwners.GetValue(source, static _ => new TextOwner());
         if (owner.Gui is not null && !ReferenceEquals(owner.Gui, textGui)) { return string.Empty; }
         if (owner.Delivered || owner.Text.Length == 0) { return string.Empty; }

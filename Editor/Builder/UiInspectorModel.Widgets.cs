@@ -31,25 +31,28 @@ public sealed partial class UiInspectorModel
     /// The rows of an element: name, class and text; one per property of its widget; one event picker per event the
     /// widget declares; then every other written attribute as text, so unknown attributes stay editable.
     /// </summary>
-    internal static IReadOnlyList<UiInspectorRow> Rows(UiSourceTree tree, UiSourceElement element)
+    /// <param name="tag">The element's tag.</param>
+    /// <param name="fields">Its attributes, the standard ones first.</param>
+    /// <param name="fieldOf">Reads one attribute, written or not.</param>
+    internal static IReadOnlyList<UiInspectorRow> Rows(string tag, IReadOnlyList<UiInspectorField> fields,
+        Func<string, UiInspectorField> fieldOf)
     {
-        var fields = Fields(tree, element);
         var rows = fields.Take(Standard.Length)
             .Select(static field => new UiInspectorRow(field, UiInspectorRowKind.Standard, null)).ToList();
         var claimed = new HashSet<string>(Standard, StringComparer.Ordinal);
-        if (UiWidgetCatalog.Find(element.LocalName) is { } widget)
+        if (UiWidgetCatalog.Find(tag) is { } widget)
         {
             var events = widget.Events.Where(name => !claimed.Contains(name)).Distinct().ToList();
             claimed.UnionWith(events);
             foreach (var property in widget.Properties.Where(property => claimed.Add(property.Attribute)))
             {
-                var field = Attribute(element, property.Attribute);
-                var readable = !field.Exists || UiAttributeValue.TryParse(field.Value, property.ValueType, out _);
+                var field = fieldOf(property.Attribute);
+                var readable = (!field.Exists && field.Value.Length == 0) || UiAttributeValue.TryParse(field.Value, property.ValueType, out _);
                 rows.Add(new UiInspectorRow(field, readable ? UiInspectorRowKind.Typed : UiInspectorRowKind.Text,
                     property));
             }
 
-            rows.AddRange(events.Select(name => new UiInspectorRow(Attribute(element, name), UiInspectorRowKind.Event,
+            rows.AddRange(events.Select(name => new UiInspectorRow(fieldOf(name), UiInspectorRowKind.Event,
                 null)));
         }
 
@@ -61,13 +64,16 @@ public sealed partial class UiInspectorModel
     // Accessors read the element again each time, since edits and undo replace the tree.
     static InspectorProperty TypedProperty(UiElementSubject subject, UiWidgetProperty widgetProperty)
     {
-        var session = subject.Document.Session;
         var name = widgetProperty.Attribute;
         var type = widgetProperty.ValueType;
-        var fallback = widgetProperty.Default;
-        UiInspectorField Current() => session.Tree.Find(subject.Id) is { } element
-            ? Attribute(element, name)
-            : new UiInspectorField(name, string.Empty, UiFieldKind.Attribute, false);
+        UiInspectorField Current() => subject.Field(name);
+
+        // The value in effect without one of its own: the base document's for an inherited element, else the widget's.
+        var fallback = subject.Inherited is { } inherited
+                       && inherited.BaseAttributes.TryGetValue(name, out var original)
+                       && UiAttributeValue.TryParse(original, type, out var based)
+            ? based
+            : widgetProperty.Default;
 
         object? Read()
         {
@@ -94,18 +100,18 @@ public sealed partial class UiInspectorModel
 
             if (value is null)
             {
-                Remove(session, subject.Id, field);
+                subject.Erase(field);
             }
             else
             {
-                Commit(session, subject.Id, field, UiAttributeValue.Format(value, type));
+                subject.Write(field, UiAttributeValue.Format(value, type));
             }
         })
         {
-            IsReadOnly = session.IsReadOnly,
+            IsReadOnly = subject.IsReadOnly,
             Default = ToRow(fallback),
             IsSet = () => Current().Exists,
-            Reset = () => Remove(session, subject.Id, Current()),
+            Reset = () => subject.Erase(Current()),
             Tooltip = attributes.OfType<TooltipAttribute>().FirstOrDefault()?.Text,
             Attributes = attributes,
         };
@@ -119,10 +125,7 @@ public sealed partial class UiInspectorModel
 
     static InspectorProperty EventProperty(UiElementSubject subject, string name)
     {
-        var session = subject.Document.Session;
-        UiInspectorField Current() => session.Tree.Find(subject.Id) is { } element
-            ? Attribute(element, name)
-            : new UiInspectorField(name, string.Empty, UiFieldKind.Attribute, false);
+        UiInspectorField Current() => subject.Field(name);
 
         DataAssetReference<DataAssetEvent> Reference()
         {
@@ -142,17 +145,17 @@ public sealed partial class UiInspectorModel
             {
                 if (value is DataAssetReference<DataAssetEvent> { IsEmpty: false } reference)
                 {
-                    Commit(session, subject.Id, Current(), $"{AssetPrefix}{reference.AssetId:D}");
+                    subject.Write(Current(), $"{AssetPrefix}{reference.AssetId:D}");
                 }
                 else
                 {
-                    Remove(session, subject.Id, Current());
+                    subject.Erase(Current());
                 }
             })
         {
-            IsReadOnly = session.IsReadOnly,
+            IsReadOnly = subject.IsReadOnly,
             IsSet = () => Current().Exists,
-            Reset = () => Remove(session, subject.Id, Current()),
+            Reset = () => subject.Erase(Current()),
             Tooltip = authored.Value.Length > 0 && Reference().IsEmpty
                 ? $"Current controller handler: {authored.Value}. Pick an event asset to replace it."
                 : described,

@@ -24,6 +24,7 @@ public enum UiSizeKind
 /// <param name="Width">How the width is derived.</param>
 /// <param name="Height">How the height is derived.</param>
 /// <param name="GapIsFixed">False when the gap is a percentage or otherwise derived, so <paramref name="Gap"/> is only a part.</param>
+/// <param name="IsAbsolute">Whether the element is out of the flow of its siblings.</param>
 public readonly record struct UiElementLayout(
     Insets Padding,
     Insets Margin,
@@ -31,7 +32,8 @@ public readonly record struct UiElementLayout(
     Axis Direction,
     UiSizeKind Width,
     UiSizeKind Height,
-    bool GapIsFixed)
+    bool GapIsFixed,
+    bool IsAbsolute = false)
 {
     /// <summary>Reads the resolved values of a node that has been laid out.</summary>
     /// <param name="node">The element's layout node.</param>
@@ -42,7 +44,8 @@ public readonly record struct UiElementLayout(
         node.Style.Direction,
         KindOf(node.Style.Width),
         KindOf(node.Style.Height),
-        node.Style.Gap.IsPixelsOnly);
+        node.Style.Gap.IsPixelsOnly,
+        node.Style.IsAbsolute);
 
     static UiSizeKind KindOf(Size? size)
     {

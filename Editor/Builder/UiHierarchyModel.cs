@@ -11,12 +11,15 @@ public sealed class UiHierarchyModel
 {
     static readonly HashSet<string> Structural = new(StringComparer.Ordinal)
     {
-        "Style", "Template", "Bindings", "Binding",
+        "Style", "Template", "Bindings", "Binding", "Slot",
     };
 
     const string NotRendered = " (not rendered)";
 
+    static readonly Dictionary<string, Action<Gui>> RowIcons = new(StringComparer.Ordinal);
+
     readonly List<TreeItem> rows = [];
+    readonly HashSet<UiNodeId> seenInstances = [];
     UiSourceTree? builtFor;
     int builtRender = -1;
     string? builtFilter;
@@ -52,32 +55,7 @@ public sealed class UiHierarchyModel
             .OrderBy(static group => group.Key == UiWidgetCatalog.DefaultCategory).ThenBy(static group => group.Key, StringComparer.Ordinal)
             .Select(static group => (group.Key, (IReadOnlyList<string>)[.. group.Select(static widget => widget.Tag)]))];
 
-    /// <summary>
-    /// Adds an element with a fresh <c>id</c> as a child of another, with the starter content that keeps a new control
-    /// from being blank or unlabeled. It is one undo step.
-    /// </summary>
-    /// <param name="session">The document.</param>
-    /// <param name="parent">The element to add to.</param>
-    /// <param name="tag">The tag of the new element.</param>
-    /// <param name="index">The position among the children; the last one when null.</param>
-    /// <returns>The new element, or null when it was refused.</returns>
-    public static UiNodeId? AddChild(UiBuilderSession session, UiNodeId parent, string tag, int? index = null)
-    {
-        ArgumentNullException.ThrowIfNull(session);
-        if (session.Tree.Find(parent) is not { } element)
-        {
-            return null;
-        }
-
-        var at = index ?? element.Elements.Count();
-        var id = Guid.NewGuid().ToString("D");
-        var starter = UiStarterContent.For(tag);
-        return starter.Children.Count == 0
-            ? session.InsertElement(parent, at, tag, [("id", id), .. starter.Attributes])
-            : session.InsertFragment(parent, at, starter.ToXml(tag, id, session.Tree.IndentUnit, session.Tree.NewLine));
-    }
-
-    /// <summary>The text of a row: the tag, then <c>#name</c> and <c>.class</c> when present.</summary>
+    /// <summary>The text of a row: the tag, then <c>#name</c>, <c>.class</c> and an instance's template.</summary>
     /// <param name="element">The element.</param>
     public static string Label(UiSourceElement element)
     {
@@ -93,88 +71,109 @@ public sealed class UiHierarchyModel
             label += " ." + string.Join('.', classes);
         }
 
-        return label;
+        return label + TemplateSuffix(element.LocalName == "Instance" ? element.Attribute("template")?.Value : null);
     }
 
     /// <summary>
-    /// Flattens a tree into rows; elements that only configure the document are dimmed, and so are the ones the preview
-    /// does not draw, which also say so.
+    /// Flattens a tree into rows. Elements that only configure the document are dimmed, and so are the ones the preview
+    /// does not draw, which also say so. What a variant or an instance changes has the information color.
     /// </summary>
     /// <param name="tree">The source tree.</param>
     /// <param name="dim">Label color of configuration and unrendered elements.</param>
-    /// <param name="preview">The preview that tells which elements it drew, or null to mark none.</param>
-    /// <param name="filter">Text the labels must contain, ignoring case, with the matches' ancestors; empty shows all.</param>
+    /// <param name="preview">The preview that tells which elements it drew and inherited, or null for the source
+    /// alone.</param>
+    /// <param name="filter">Text the labels must contain, ignoring case, with the matches' ancestors; empty shows
+    /// all.</param>
     public static List<TreeItem> Flatten(UiSourceTree tree, Guinevere.Color? dim = null,
         UiPreviewSession? preview = null, string? filter = null)
     {
         ArgumentNullException.ThrowIfNull(tree);
-        var shown = Matching(tree, filter);
-        var list = new List<TreeItem>(tree.Elements.Count);
-        foreach (var element in tree.Elements)
+        var outline = preview?.Outline ?? UiOutline.Of(tree);
+        // A template that is open on its own is the whole tree.
+        var top = preview?.Isolated is { } isolated ? outline.Find(isolated) : outline.Root;
+        var list = new List<TreeItem>();
+        if (top is not null)
         {
-            if (shown is not null && !shown.Contains(element.Id))
-            {
-                continue;
-            }
-
-            var unrendered = IsUnrendered(element, preview);
-            var hasChildren = element.Elements.Any(child => shown is null || shown.Contains(child.Id));
-            list.Add(new TreeItem(RowId(element.Id), Label(element) + (unrendered ? NotRendered : string.Empty),
-                UiSourcePositions.Depth(element) - 1, hasChildren, Tag: element.Id,
-                Tint: unrendered || Structural.Contains(element.LocalName) ? dim : null));
+            Add(top, 0);
         }
 
         return list;
+
+        // Adds a row with the matches below it; false when neither it nor anything inside matches.
+        bool Add(UiOutlineNode node, int depth)
+        {
+            var at = list.Count;
+            list.Add(default);
+            var children = false;
+            foreach (var child in node.Children)
+            {
+                children |= Add(child, depth + 1);
+            }
+
+            var label = node.Label;
+            if (!children && !label.Contains(filter?.Trim() ?? string.Empty, StringComparison.OrdinalIgnoreCase))
+            {
+                list.RemoveAt(at);
+                return false;
+            }
+
+            var unrendered = IsUnrendered(node, preview);
+            var changed = node.Drawn?.LocalChange is { } change and not UiLocalChange.None
+                && (node.Inherited is not null || node.Container is not null);
+            list[at] = new TreeItem(RowId(node.Id), label + (unrendered ? NotRendered : string.Empty), depth, children,
+                RowIcon(node.Tag), node.Id,
+                Tint: changed ? UiBuilderStyle.Theme.Info
+                    : unrendered || Structural.Contains(node.Tag) ? dim
+                    : node.Owner is not null ? UiBuilderStyle.Theme.InkDim
+                    : null);
+            return true;
+        }
     }
 
-    // The matches of a filter and their ancestors; null when the text is empty and every element shows.
-    static HashSet<UiNodeId>? Matching(UiSourceTree tree, string? filter)
+    // Which template an instance draws, since most instances have no name.
+    internal static string TemplateSuffix(string? template) => string.IsNullOrEmpty(template) ? string.Empty : $" ({template})";
+
+    // One drawing per tag, since the rows are rebuilt on every edit. The tree sets the size and the color.
+    static Action<Gui> RowIcon(string tag)
     {
-        var text = filter?.Trim();
-        if (string.IsNullOrEmpty(text))
+        if (!RowIcons.TryGetValue(tag, out var draw))
         {
-            return null;
+            var icon = UiWidgetIcons.For(tag);
+            RowIcons[tag] = draw = gui => gui.Icon(icon, tint: UiBuilderStyle.Theme.InkDim);
         }
 
-        var shown = new HashSet<UiNodeId>();
-        foreach (var element in tree.Elements)
-        {
-            if (!Label(element).Contains(text, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            for (UiSourceNode? node = element; node is UiSourceElement current; node = node.Parent)
-            {
-                shown.Add(current.Id);
-            }
-        }
-
-        return shown;
+        return draw;
     }
 
     /// <summary>
     /// Whether the preview drew nothing visible for an element that is part of the layout: an unselected tab, a closed
     /// window, an empty repeat or one clipped away. False while there is no usable render to compare with.
     /// </summary>
-    /// <param name="element">The element.</param>
+    /// <param name="node">The element.</param>
     /// <param name="preview">The preview, or null.</param>
-    public static bool IsUnrendered(UiSourceElement element, UiPreviewSession? preview)
+    public static bool IsUnrendered(UiOutlineNode node, UiPreviewSession? preview)
     {
-        if (preview is not { IsStale: false } || preview.Bounds.Count == 0)
+        ArgumentNullException.ThrowIfNull(node);
+        if (preview is not { IsStale: false, Bounds.Count: > 0 } || preview.RectsOf(node.Id).Count > 0)
         {
             return false;
         }
 
-        for (UiSourceNode? node = element; node is UiSourceElement current; node = node.Parent)
+        // The document's own root is never drawn, and neither is what only configures it. An open template is.
+        for (var current = node; current is not null; current = current.Parent)
         {
-            if (Structural.Contains(current.LocalName))
+            if (current.Id == preview.Isolated)
+            {
+                return current != node;
+            }
+
+            if (Structural.Contains(current.Tag))
             {
                 return false;
             }
         }
 
-        return preview.RectsOf(element.Id).Count == 0;
+        return node.Source is null || node.Parent is not null;
     }
 
     /// <summary>The paths of the rows with children that the user collapsed.</summary>
@@ -226,12 +225,22 @@ public sealed class UiHierarchyModel
             }
         }
 
+        var outline = preview?.Outline;
+        foreach (var node in outline?.Nodes ?? [])
+        {
+            // What an instance only shows of its template stays folded until it is asked for.
+            if (node.Tag == "Instance" && node.Children is [{ Source: null }] && seenInstances.Add(node.Id))
+            {
+                State.SetExpanded(RowId(node.Id), false);
+            }
+        }
+
         if (synced is null || !session.Selection.SequenceEqual(synced))
         {
             synced = [.. session.Selection];
             var active = session.PrimarySelection is { } primary ? RowId(primary) : null;
             State.SetSelection(session.Selection.Select(RowId), active);
-            Reveal(session.Tree, session.PrimarySelection);
+            Reveal(outline ?? UiOutline.Of(session.Tree), session.PrimarySelection);
         }
     }
 
@@ -271,15 +280,14 @@ public sealed class UiHierarchyModel
         return ids;
     }
 
-    void Reveal(UiSourceTree tree, UiNodeId? id)
+    void Reveal(UiOutline outline, UiNodeId? id)
     {
-        if (id is not { } selected || tree.Find(selected) is not { } element)
+        if (id is not { } selected || outline.Find(selected) is not { } node)
         {
             return;
         }
 
-        var parent = element.Parent as UiSourceElement;
-        for (; parent is not null; parent = parent.Parent as UiSourceElement)
+        for (var parent = node.Parent; parent is not null; parent = parent.Parent)
         {
             State.SetExpanded(RowId(parent.Id), true);
         }

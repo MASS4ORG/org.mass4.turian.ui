@@ -60,6 +60,39 @@ public sealed class UiStructurePanelTests : IDisposable
         Assert.Equal("Label", document.Session.Selection.Select(id => document.Session.Tree.Find(id)!.LocalName).Single());
     }
 
+    /// <summary>Every entry shows its icon and its name, which take room only when both passes lay them out.</summary>
+    [Fact]
+    public void PaletteEntriesShowAnIconAndAName()
+    {
+        var (_, document, _) = project.Open("a.ui", Boxes);
+        var panel = new UiPalettePanel(Workspace, document.Id);
+        driver.Draw(panel);
+        driver.Draw(panel);
+
+        var entries = driver.Nodes().Where(static node => node.Id.Contains("ui/palette/entry/", StringComparison.Ordinal)
+            && node.Children.Count > 0).ToList();
+
+        Assert.Equal(UiWidgetCatalog.Widgets.Count, entries.Count);
+        Assert.All(entries, static entry => Assert.True(entry.Children.Count(static child =>
+            child.Rect is { W: > 4, H: > 4 }) >= 2, entry.Id));
+        Assert.All(UiWidgetCatalog.Widgets.Where(static widget => widget.Type.Assembly == typeof(UiWidget).Assembly),
+            static widget => Assert.True(UiWidgetIcons.Has(widget.Tag), widget.Tag));
+    }
+
+    /// <summary>A click on a group title folds its entries away and another brings them back.</summary>
+    [Fact]
+    public void PaletteGroupsFold()
+    {
+        var (_, document, _) = project.Open("a.ui", Boxes);
+        var panel = new UiPalettePanel(Workspace, document.Id);
+
+        driver.Click(panel, "ui/palette/group/Display");
+        Assert.False(driver.Shows("ui/palette/entry/Display/Image"));
+
+        driver.Click(panel, "ui/palette/group/Display");
+        Assert.True(driver.Shows("ui/palette/entry/Display/Image"));
+    }
+
     /// <summary>A click inserts into the primary selected element as its last child.</summary>
     [Fact]
     public void PaletteClickInsertsIntoTheSelectedElement()

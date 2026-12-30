@@ -32,6 +32,19 @@ public sealed class UiViewKeeper(UiBuilderSession session, UiPreviewSession prev
         changed = true;
     }
 
+    /// <summary>Changes how the preview scales the document to the screen and remembers it for the document.</summary>
+    /// <param name="scaling">How the document scales.</param>
+    /// <param name="referenceWidth">The width the document is designed for.</param>
+    /// <param name="referenceHeight">The height the document is designed for.</param>
+    public void SetScaling(UiPreviewScaling scaling, int referenceWidth, int referenceHeight)
+    {
+        preview.SetScaling(scaling, referenceWidth, referenceHeight);
+        View.Scaling = scaling;
+        View.ReferenceWidth = UiPreviewSession.ClampSize(referenceWidth);
+        View.ReferenceHeight = UiPreviewSession.ClampSize(referenceHeight);
+        changed = true;
+    }
+
     /// <summary>Changes the canvas scale and remembers it for the document.</summary>
     /// <param name="zoom">0 to fit the canvas, otherwise a scale factor.</param>
     public void SetZoom(float zoom)
@@ -150,6 +163,7 @@ public sealed class UiViewKeeper(UiBuilderSession session, UiPreviewSession prev
         preview.Resize(View.Width, View.Height);
         View.Width = preview.Width;
         View.Height = preview.Height;
+        preview.SetScaling(View.Scaling, View.ReferenceWidth, View.ReferenceHeight);
         preview.DataJson = View.Data;
         session.Select(View.Selected.Select(p => UiNodePath.Find(session.Tree, p)?.Id).OfType<UiNodeId>());
     }

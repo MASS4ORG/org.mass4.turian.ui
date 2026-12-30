@@ -23,6 +23,55 @@ Add a `UiDocumentComponent` to a node and point it at a `.ui` document. A docume
 
 `width` and `height` attributes win over the stylesheets, and the inline `style` wins over both. An `Image` that nothing sizes takes its natural size.
 
+## Layout and screen sizes
+
+`position: absolute` with `left`, `top`, `right` and `bottom` (pixels or `%`) pins an element to its parent's edges, and `aspect-ratio: 16/9` derives the side that has no size. A panel in the `ScaleWithScreenSize` mode is laid out at its `ReferenceResolution`; `ScreenMatchMode` says how it follows other ratios: match the width or the height (`MatchWidthOrHeight` blends them), `Expand` or `Shrink`.
+
+Each screen-space panel keeps its own `ScaleMode`, `ReferenceResolution`, `ScreenMatchMode` and `MatchWidthOrHeight`. For a health bar of constant size at the top right and a toolbar that grows with the screen along the bottom, use two panels:
+
+| Panel | `ScaleMode` | `ReferenceResolution` | Root content |
+|---|---|---|---|
+| Health bar | `ConstantPixelSize` | not used | `position: absolute; right: 10; top: 10; width: 200; height: 20` |
+| Toolbar | `ScaleWithScreenSize` | 1280 × 720 | `position: absolute; left: 0; right: 0; bottom: 0; height: 60` |
+
+At 2560 × 1440 the health bar stays 200 × 20 pixels, and the toolbar is 120 pixels tall over the whole width.
+
+`SortOrder` still decides what is on top. Panels next to each other in that order with the same scale settings share one canvas. The pointer goes to the top canvas under it, and a drag stays where it began. Keys, gamepad and text go to the canvas last pressed or holding the focus, else to the topmost one with controls, so a code-built panel reads no keys while another canvas has them. A modal blocks the canvases below it.
+
+## Templates and variants
+
+A `<Template name="Card">` in the document root is drawn by `<Instance template="Card" title="Shop" />`, where `$title` in the template takes the value. `src` takes the template from another document, and `base` makes a variant: a document that only holds what it changes on the elements of another. Both accept `asset://<guid>`, which survives renames, or a path.
+
+```xml
+<Instance src="asset://00000000-0000-0000-0000-000000000000" template="Card" title="Shop" />
+
+<UI base="asset://00000000-0000-0000-0000-000000000000">
+  <Override target="title" text="Welcome back" />
+  <Insert into="actions"><Button name="credits" text="Credits" /></Insert>
+  <Move target="quit" before="options" />
+  <Remove target="news" />
+</UI>
+```
+
+- An `<Override>` replaces whole attributes, `style` included. `<Insert>` and `<Move>` take `into`, `before` or `after`.
+- Changes name their element by `name` or `id:<guid>`; `card/title` is the `title` inside the instance `card`. They apply in the order they are written.
+- The same four elements inside an `<Instance>` change only that instance.
+- Other attributes of a `<Template>` are the defaults of its parameters: `<Template name="Card" title="Untitled">`.
+- A `<Slot />` in a template takes the other children of the instance; `<Slot name="footer">` takes those with `slot="footer"` and shows its own content when there are none.
+- The style sheets of a referenced document style only the templates it holds.
+
+A move cannot leave its instance, and changes do not reach the content an instance puts into a slot.
+
+## Edit in the studio
+
+A `.ui` file opens with a Hierarchy, a Palette and a Canvas.
+
+- Canvas: drag an element to reorder it or to put it in another container; an absolute one moves freely and the arrow keys nudge it. Double-click text to type over it. The Hand tool, the middle button or Space pans, Ctrl+wheel zooms, and Alt turns snapping off.
+- The toolbar picks a device size and shows how the document scales to it, without changing the document.
+- Right-click an element for "Extract to Template", "Open Template" (or double-click an instance) and "Create Variant of This Document". The breadcrumb above the canvas leads back. A template of another document is edited and saved there.
+- In a variant, and inside an instance, the Hierarchy shows the inherited elements. Editing, moving, adding and deleting them writes only the changes, shown in blue; "Revert" or resetting a row goes back to what is inherited.
+- An `Image`, an `ImageButton` or an element with an inline `background-image` has a slices button in its tag on the canvas. It opens the image with four guides: the corners they mark keep their size when the image stretches. The value is `nine-slice` (left, top, right, bottom) on the two tags and `background-slice` (top, right, bottom, left) in a style.
+
 ## Data binding
 
 `{Path}` reads a member of the controller, `{Path | converter}` passes it through a converter, and `mode=` picks the direction. Without a mode, an attribute a control writes back (`value`, `checked`, `text` of a `TextArea`, `PasswordInput` or `SearchField`, `selected-index`, `selected-item`, `selected-values`, `open`, `result`, `mixed`, `x`, `y`) stores the player's choice; every other attribute only reads. `mode=OneWay` or `mode=OneTime` never writes. A choice that cannot be stored (missing or read-only member, or the `percent` or `thousands` converter) is logged once per element and attribute; a custom `IValueConverter` that cannot convert back returns false from `CanConvertBack`.

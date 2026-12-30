@@ -54,6 +54,35 @@ public sealed class UiWorkspaceDocumentTests : IDisposable
         Assert.Equal(UiDocumentProject.Source, two.Session.Source);
     }
 
+    /// <summary>A closed popup opens in the preview while it is selected, and closes when the selection leaves it.</summary>
+    [Fact]
+    public void AClosedPopupIsOpenOnlyWhileItIsSelected()
+    {
+        var (_, document, _) = project.Open("a.ui", """
+            <UI>
+              <VisualElement name="root" style="flex-grow: 1">
+                <Label name="title" text="Hello" />
+                <ModalPopup name="settings"><Label name="inside" text="Settings" /></ModalPopup>
+              </VisualElement>
+            </UI>
+            """);
+        var tree = document.Session.Tree;
+
+        bool Shown(params UiNodeId[] selection)
+        {
+            document.Select(selection);
+            document.BeginFrame();
+            return document.Preview.RectsOf(tree.Named("inside")).Count > 0;
+        }
+
+        Assert.True(Shown(tree.Named("settings")));
+        Assert.True(Shown(tree.Named("inside")));
+        Assert.False(Shown(tree.Named("title")));
+        Assert.True(Shown(tree.Named("settings")));
+        Assert.False(Shown());
+        Assert.False(document.IsDirty);
+    }
+
     /// <summary>Saving writes one document and leaves the other dirty.</summary>
     [Fact]
     public void SaveWritesTheDocument()

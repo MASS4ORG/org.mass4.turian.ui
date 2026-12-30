@@ -126,6 +126,21 @@ public class UiDocumentComponent : Component
     /// <summary>Design resolution for <see cref="UiScaleMode.ScaleWithScreenSize"/>.</summary>
     public Int2 ReferenceResolution { get; set; } = new(1920, 1080);
 
+    /// <summary>
+    /// How <see cref="UiScaleMode.ScaleWithScreenSize"/> handles a screen whose aspect differs from the reference.
+    /// </summary>
+    public UiScreenMatchMode ScreenMatchMode { get; set; } = UiScreenMatchMode.MatchWidthOrHeight;
+
+    /// <summary>
+    /// The side <see cref="UiScreenMatchMode.MatchWidthOrHeight"/> follows: 0 is the width, 1 the height, 0.5 both.
+    /// </summary>
+    [Range(0, 1)]
+    public float MatchWidthOrHeight
+    {
+        get;
+        set => field = UiScale.SanitiseMatch(value);
+    } = 0.5f;
+
     /// <summary>Render-target size in pixels for <see cref="UiRenderMode.WorldSpace"/>.</summary>
     public Int2 PanelSize { get; set; } = new(1024, 640);
 

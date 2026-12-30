@@ -28,6 +28,11 @@ public static class UiImageRenderer
     /// <param name="background">Fill color; transparent by default.</param>
     /// <param name="deltaTime">Seconds since a notional previous frame, for time-based animation.</param>
     /// <param name="inputSource">Input source, or <c>null</c> for a neutral headless preview.</param>
+    /// <param name="canvasScale">
+    /// Image pixels per layout unit, as a scaled screen panel has: the UI is laid out in
+    /// <paramref name="width"/> / <paramref name="canvasScale"/> by
+    /// <paramref name="height"/> / <paramref name="canvasScale"/> units. Values that are not positive mean 1.
+    /// </param>
     /// <returns>PNG-encoded bytes.</returns>
     public static byte[] RenderPng(
         Action<Gui> build,
@@ -35,7 +40,8 @@ public static class UiImageRenderer
         int height,
         SKColor? background = null,
         float deltaTime = 0f,
-        IInputSource? inputSource = null)
+        IInputSource? inputSource = null,
+        float canvasScale = 1f)
     {
         ArgumentNullException.ThrowIfNull(build);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
@@ -44,13 +50,19 @@ public static class UiImageRenderer
         using var surface = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Unpremul));
         var canvas = surface.Canvas;
 
-        var gui = new Gui { Input = new EngineInputHandler(inputSource) };
+        var scale = float.IsFinite(canvasScale) && canvasScale > 0f ? canvasScale : 1f;
+        var display = new UiRuntime.CanvasDisplay();
+        display.Update(width, height, scale);
+        var gui = new UiRuntime.SurfaceGui(display) { Input = new EngineInputHandler(inputSource) { CanvasScale = scale } };
+        gui.Platform.Register<IDisplayCapability>(display);
         var font = Font.FromFamilyName("sans-serif", 16);
         gui.Time.Update(deltaTime);
 
         for (var frame = 1; frame <= maximumFrames; frame++)
         {
             canvas.Clear(background ?? SKColors.Transparent);
+            canvas.Save();
+            canvas.Scale(scale);
             gui.SetStage(Pass.Pass1Build);
             gui.BeginFrame(canvas, font, font);
             build(gui);
@@ -60,6 +72,7 @@ public static class UiImageRenderer
             build(gui);
             gui.Render();
             gui.EndFrame();
+            canvas.Restore();
 
             if (frame >= minimumFrames && gui.FrameWaitSeconds > 0)
             {

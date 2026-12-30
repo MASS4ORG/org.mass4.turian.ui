@@ -12,10 +12,13 @@ namespace Turian.Engine.UI;
 [PublicAPI]
 public static partial class UiWidgetCatalog
 {
-    /// <summary>Tags the document grammar owns: they are not widgets, and the renderer never reports them as unknown.</summary>
+    /// <summary>
+    /// Tags the document grammar owns: they are not widgets, and the renderer never reports them as unknown.
+    /// </summary>
     static readonly HashSet<string> structuralTags = new(StringComparer.Ordinal)
     {
-        "Style", "Template", "Instance", "Repeat", "Bindings", "Tooltip", "Tab", "Option", "Radio", "ButtonGroupItem",
+        "Style", "Template", "Slot", "Instance", "Override", "Insert", "Move", "Remove", "Repeat", "Bindings",
+        "Tooltip", "Tab", "Option", "Radio", "ButtonGroupItem",
     };
 
     static readonly object gate = new();
@@ -58,7 +61,9 @@ public static partial class UiWidgetCatalog
     /// <returns>The widget, or null when no loaded assembly defines the tag.</returns>
     public static UiWidgetInfo? Find(string tag) => Acquire().Find(tag);
 
-    /// <summary>Whether <paramref name="tag"/> belongs to the document grammar (templates, repeats, tabs) rather than a widget.</summary>
+    /// <summary>
+    /// Whether <paramref name="tag"/> belongs to the document grammar (templates, repeats, tabs) rather than a widget.
+    /// </summary>
     /// <param name="tag">The tag.</param>
     /// <returns>True for a structural tag.</returns>
     public static bool IsStructural(string tag) => structuralTags.Contains(tag);

@@ -36,6 +36,38 @@ public sealed class UiScaleTests
         Assert.Equal(h, s.PixelHeight);
     }
 
+    /// <summary>A wide screen is scaled by width, height, a blend, the smaller ratio or the larger one.</summary>
+    [Theory]
+    [InlineData(UiScreenMatchMode.MatchWidthOrHeight, 0f, 2f)]
+    [InlineData(UiScreenMatchMode.MatchWidthOrHeight, 1f, 1f)]
+    [InlineData(UiScreenMatchMode.MatchWidthOrHeight, 0.5f, 1.41421f)]
+    [InlineData(UiScreenMatchMode.MatchWidthOrHeight, -3f, 2f)]
+    [InlineData(UiScreenMatchMode.MatchWidthOrHeight, 7f, 1f)]
+    [InlineData(UiScreenMatchMode.MatchWidthOrHeight, float.NaN, 1.41421f)]
+    [InlineData(UiScreenMatchMode.Expand, 0f, 1f)]
+    [InlineData(UiScreenMatchMode.Shrink, 1f, 2f)]
+    public void ScaleWithScreenSize_MatchModes(UiScreenMatchMode mode, float match, float expected)
+    {
+        var s = UiScale.Resolve(3840, 1080, UiScaleMode.ScaleWithScreenSize, matchMode: mode,
+            matchWidthOrHeight: match);
+
+        Assert.Equal(expected, s.CanvasScale, 3);
+    }
+
+    /// <summary>The component keeps its match value inside 0..1 and defaults to the even blend.</summary>
+    [Fact]
+    public void Component_SanitisesMatch()
+    {
+        var panel = new UiDocumentComponent();
+        Assert.Equal(0.5f, panel.MatchWidthOrHeight);
+        Assert.Equal(UiScreenMatchMode.MatchWidthOrHeight, panel.ScreenMatchMode);
+
+        panel.MatchWidthOrHeight = 4f;
+        Assert.Equal(1f, panel.MatchWidthOrHeight);
+        panel.MatchWidthOrHeight = float.NaN;
+        Assert.Equal(0.5f, panel.MatchWidthOrHeight);
+    }
+
     /// <summary>Constant physical size falls back to 1:1 until display DPI is available.</summary>
     [Fact]
     public void ConstantPhysicalSize_FallsBackToOneToOne()

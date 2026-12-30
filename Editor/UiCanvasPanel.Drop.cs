@@ -2,24 +2,32 @@ namespace Turian.Editor.UI;
 
 public sealed partial class UiCanvasPanel
 {
-    // A palette entry dropped on the surface becomes the last child of the element under the pointer.
-    void PaletteDrop(Gui gui, UiWorkspaceDocument open, int imageWidth)
+    UiDropSlot? paletteSlot;
+
+    // A palette entry dropped on the surface lands where the pointer is: between two siblings or inside a container.
+    void PaletteDrop(Gui gui, UiWorkspaceDocument open)
     {
         if (gui.Pass != Pass.Pass2Render)
         {
             return;
         }
 
-        var pointer = UiCanvasGeometry.ToPreview(gui.CurrentNode.Rect, imageWidth, gui.Input.MousePosition);
-        var under = pointer is { } point ? open.Preview.HitTest(point.X, point.Y) : null;
-        gui.DropTarget<UiPaletteDrag>(gui.CurrentNode.Rect, "ui/canvas/surface/drop", keyboard: false,
-            canAccept: drag => ReferenceEquals(drag.Document, open) && !open.Session.IsReadOnly && under is not null,
-            onDrop: drag => open.Defer(() =>
+        var surface = gui.CurrentNode.Rect;
+        paletteSlot = null;
+        gui.DropTarget<UiPaletteDrag>(surface, "ui/canvas/surface/drop", keyboard: false,
+            canAccept: drag =>
             {
-                if (under is { } parent)
+                paletteSlot = ReferenceEquals(drag.Document, open) && !open.IsReadOnly
+                    ? SlotAt(open, surface, gui.Input.MousePosition, [])
+                    : null;
+                return paletteSlot is not null;
+            },
+            onDrop: drag =>
+            {
+                if (SlotAt(open, surface, gui.Input.MousePosition, []) is { } slot)
                 {
-                    UiStructure.AppendChild(open.Session, drag.Entry, parent);
+                    open.Defer(() => UiPaletteModel.Insert(open.Session, drag.Entry, slot.Slot));
                 }
-            }));
+            });
     }
 }

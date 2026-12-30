@@ -92,8 +92,7 @@ public sealed class UiHotReloadTests : IClassFixture<VulkanFixture>, IDisposable
     static UiRenderer RendererOf(object? cached) => Member<UiRenderer>(cached, "Renderer");
 
     static string TextOf(UiRenderer renderer) =>
-        string.Join('|', ((UiDocument)typeof(UiRenderer)
-            .GetField("document", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(renderer)!)
+        string.Join('|', renderer.Composition.Document
             .Elements().Select(static e => e.Text).OfType<string>());
 
     /// <summary>A reimported document replaces the one an edit-mode panel draws, on the same panel instance.</summary>

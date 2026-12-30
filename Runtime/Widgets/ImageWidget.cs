@@ -19,6 +19,12 @@ public sealed class ImageWidget : UiWidget
     /// <summary>The image path or <c>asset://</c> reference.</summary>
     public string Src { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Slice insets as one, two or four numbers (<c>all</c>, <c>x,y</c>, <c>left,top,right,bottom</c>); empty draws
+    /// stretched.
+    /// </summary>
+    public string NineSlice { get; set; } = string.Empty;
+
     /// <summary>The width in pixels; unset leaves it to the stylesheet, else to the image.</summary>
     public float? Width { get; set; }
 
@@ -54,7 +60,7 @@ public sealed class ImageWidget : UiWidget
             ui.ReportBounds(node);
             if (image is not null)
             {
-                ui.Gui.DrawImage(image);
+                UiSlices.Draw(ui.Gui, image, node.Rect, UiSlices.FromAttribute(NineSlice));
             }
         }
     }

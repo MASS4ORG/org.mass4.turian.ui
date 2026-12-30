@@ -3,7 +3,9 @@ namespace Turian.Tests;
 /// <summary>The <c>&lt;Window&gt;</c> element: dragging, raising, closing, focus and binding.</summary>
 public sealed class UiWindowTests
 {
-    /// <summary>Title and close glyphs are transparent so platform-dependent glyphs never cover a probed pixel.</summary>
+    /// <summary>
+    /// Title and close glyphs are transparent so platform-dependent glyphs never cover a probed pixel.
+    /// </summary>
     const string sheet = """
         Title, CloseButton { color = transparent; }
         Window { width = 80; height = 60; background-color = #0000ff; }
@@ -13,6 +15,7 @@ public sealed class UiWindowTests
         Window:dragging TitleBar { background-color = #ffff00; }
         CloseButton { width = 16; height = 16; background-color = #ff0000; }
         Slider { width = 60; height = 20; }
+        Slider track { background-color = transparent; }
         Dropdown { width = 60; height = 20; }
         TextField { width = 60; height = 20; }
         """;

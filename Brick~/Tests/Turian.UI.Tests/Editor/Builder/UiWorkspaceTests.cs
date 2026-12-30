@@ -100,16 +100,13 @@ public sealed class UiWorkspaceTests : IDisposable
         Assert.Equal(["/UI[0]"], view.Selected);
     }
 
-    /// <summary>Presets and zoom steps cycle, and an unknown size or scale starts the cycle.</summary>
+    /// <summary>The first zoom step fits, and a new document opens with a named preset.</summary>
     [Fact]
-    public void ViewSizes_CyclePresetsAndZoomSteps()
+    public void ViewSizes_NameThePresetsAndTheZoom()
     {
-        Assert.Equal((800, 600), UiViewSizes.NextPreset(1280, 720));
-        Assert.Equal((1920, 1080), UiViewSizes.NextPreset(844, 390));
-        Assert.Equal((1920, 1080), UiViewSizes.NextPreset(7, 7));
-        Assert.Equal(0.5f, UiViewSizes.NextZoom(0f), 0.001f);
-        Assert.Equal(0f, UiViewSizes.NextZoom(2f), 0.001f);
-        Assert.Equal(0f, UiViewSizes.NextZoom(0.33f), 0.001f);
+        var view = new UiDocumentView();
+        Assert.Contains(UiViewSizes.Presets, preset => (preset.Width, preset.Height) == (view.Width, view.Height));
+        Assert.Equal(0f, UiViewSizes.ZoomSteps[0], 0.001f);
         Assert.Equal("Fit", UiViewSizes.ZoomLabel(0f));
         Assert.Equal("200%", UiViewSizes.ZoomLabel(2f));
     }

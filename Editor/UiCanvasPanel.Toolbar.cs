@@ -1,80 +1,19 @@
 using System.Linq;
-using System.Numerics;
 
 namespace Turian.Editor.UI;
 
 public sealed partial class UiCanvasPanel
 {
-    // Five rows: the size, the zoom, the rulers, the layout overlays and the data.
-    const float SettingsHeight = 200f;
-
     bool diagnosticsOpen;
-
-    bool settingsOpen;
-    Vector2 settingsPosition;
 
     /// <inheritdoc />
     public void RenderHeader(Gui gui, PanelHeaderContext context)
     {
         focused = context.IsFocused;
-        using (gui.Node(Theme.Scale(Theme.HeaderHeight), -1, $"{context.PanelId}/settings")
-                   .ExpandHeight().AlignContentX(0.5f).AlignContentY(0.5f).Enter())
+        if (context.IsFocused && gui.Pass == Pass.Pass2Render && PreviewDataShortcut(gui.Input)
+            && Workspace.Find(DocumentId)?.Document is UiWorkspaceDocument { IsDisposed: false } open)
         {
-            var interactable = gui.GetInteractable();
-            var hot = interactable.OnHover();
-            if (gui.Pass == Pass.Pass2Render && hot)
-            {
-                gui.DrawBackgroundRect(Theme.Hover);
-            }
-
-            gui.DrawText("…", Theme.Scale(11f), hot || settingsOpen ? Theme.Ink : Theme.InkDim);
-            if (gui.Pass == Pass.Pass2Render && interactable.OnClick())
-            {
-                var anchor = gui.CurrentNode.Rect;
-                var width = Theme.Scale(220f);
-                var height = Theme.Scale(SettingsHeight);
-                var screen = gui.RootNode!.Rect;
-                settingsPosition = new Vector2(
-                    Math.Clamp(anchor.X, screen.X, Math.Max(screen.X, screen.X + screen.W - width)),
-                    Math.Clamp(anchor.Y + anchor.H, screen.Y, Math.Max(screen.Y, screen.Y + screen.H - height)));
-                settingsOpen = true;
-            }
-        }
-
-        if (Workspace.Find(DocumentId)?.Document is UiWorkspaceDocument open && !open.IsDisposed)
-        {
-            if (context.IsFocused && gui.Pass == Pass.Pass2Render && PreviewDataShortcut(gui.Input))
-            {
-                open.Defer(ToggleData);
-            }
-
-            gui.Popup(ref settingsOpen, () => Settings(gui, open), title: "Canvas", position: settingsPosition)
-                .Width(Theme.Scale(220f)).Height(Theme.Scale(SettingsHeight));
-        }
-    }
-
-    void Settings(Gui gui, UiWorkspaceDocument open)
-    {
-        var view = open.Views.View;
-        Tool(gui, open, $"Resolution: {view.Width}x{view.Height}", "size", 190f, () => NextSize(open));
-        Tool(gui, open, $"Zoom: {UiViewSizes.ZoomLabel(view.Zoom)}", "zoom", 190f, () => NextZoom(open));
-        Tool(gui, open, view.RulersVisible ? "Rulers: On" : "Rulers: Off", "rulers", 190f,
-            () => open.Views.SetRulers(!open.Views.View.RulersVisible));
-        Tool(gui, open, view.LayoutOverlays ? "Layout overlays: On" : "Layout overlays: Off", "overlays", 190f,
-            () => open.Views.SetLayoutOverlays(!open.Views.View.LayoutOverlays));
-        Tool(gui, open, DataOpen ? "Hide Data (Ctrl+Shift+D)" : "Show Data (Ctrl+Shift+D)",
-            "data", 190f, () =>
-            {
-                ToggleData();
-                settingsOpen = false;
-            });
-    }
-
-    static void Tool(Gui gui, UiWorkspaceDocument open, string label, string id, float width, Action action)
-    {
-        if (UiBuilderStyle.Button(gui, label, id, Theme.Scale(width)))
-        {
-            open.Defer(action);
+            open.Defer(ToggleData);
         }
     }
 
@@ -85,15 +24,6 @@ public sealed partial class UiCanvasPanel
         {
             Workspace.Save(tab, overwrite);
         }
-    }
-
-    static void NextZoom(UiWorkspaceDocument open) =>
-        open.Views.SetZoom(UiViewSizes.NextZoom(open.Views.View.Zoom));
-
-    static void NextSize(UiWorkspaceDocument open)
-    {
-        var (width, height) = UiViewSizes.NextPreset(open.Views.View.Width, open.Views.View.Height);
-        open.Views.SetSize(width, height);
     }
 
     internal void ToggleData() => DataOpen = !DataOpen;

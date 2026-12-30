@@ -16,6 +16,15 @@ public sealed class UiDocumentView
     /// <summary>Preview height in pixels.</summary>
     public int Height { get; set; } = UiViewSizes.Presets[UiViewSizes.DefaultPreset].Height;
 
+    /// <summary>How the document scales to the previewed screen.</summary>
+    public UiPreviewScaling Scaling { get; set; }
+
+    /// <summary>The screen width the document is designed for, which a scaled preview compares with.</summary>
+    public int ReferenceWidth { get; set; } = 1920;
+
+    /// <summary>The screen height the document is designed for, which a scaled preview compares with.</summary>
+    public int ReferenceHeight { get; set; } = 1080;
+
     /// <summary>Canvas scale: 0 fits the preview into the canvas, anything else is a fixed factor.</summary>
     public float Zoom { get; set; }
 
@@ -57,6 +66,9 @@ static class UiDocumentViews
         {
             Width = view.Width,
             Height = view.Height,
+            Scaling = Enum.IsDefined(view.Scaling) ? view.Scaling : UiPreviewScaling.FixedPixels,
+            ReferenceWidth = UiPreviewSession.ClampSize(view.ReferenceWidth),
+            ReferenceHeight = UiPreviewSession.ClampSize(view.ReferenceHeight),
             Zoom = zoom,
             PanX = zoom > 0f ? Finite(view.PanX) : 0f,
             PanY = zoom > 0f ? Finite(view.PanY) : 0f,
@@ -72,18 +84,29 @@ static class UiDocumentViews
     static float Finite(float value) => float.IsFinite(value) ? value : 0f;
 }
 
-/// <summary>The preview size presets and canvas zoom steps the toolbar cycles through.</summary>
+/// <summary>A screen the preview can stand for.</summary>
+/// <param name="Name">What the canvas calls it.</param>
+/// <param name="Width">Width in pixels.</param>
+/// <param name="Height">Height in pixels.</param>
+public readonly record struct UiViewPreset(string Name, int Width, int Height);
+
+/// <summary>The preview size presets and canvas zoom steps the toolbar offers.</summary>
 public static class UiViewSizes
 {
     /// <summary>Index of the preset a new document opens with.</summary>
     public const int DefaultPreset = 1;
 
-    /// <summary>The preview sizes: desktop, laptop, small window, and a phone in both orientations.</summary>
-    public static readonly (int Width, int Height)[] Presets =
-        [(1920, 1080), (1280, 720), (800, 600), (390, 844), (844, 390)];
+    /// <summary>The preview sizes, which cover the common aspect ratios; the canvas turns each to portrait.</summary>
+    public static readonly UiViewPreset[] Presets =
+    [
+        new("Full HD 16:9", 1920, 1080), new("HD 16:9", 1280, 720), new("QHD 16:9", 2560, 1440), new("4K 16:9", 3840, 2160),
+        new("Laptop 16:10", 1920, 1200), new("Handheld 16:10", 1280, 800), new("Ultrawide 21:9", 3440, 1440),
+        new("Classic 4:3", 1024, 768), new("Small window 4:3", 800, 600), new("Tablet 4:3", 1366, 1024),
+        new("Phone 16:9", 667, 375), new("Tall phone 19.5:9", 844, 390), new("Foldable open", 884, 1104),
+    ];
 
     /// <summary>The canvas scales: fit to the canvas, then fixed factors.</summary>
-    public static readonly float[] ZoomSteps = [0f, 0.5f, 1f, 2f];
+    public static readonly float[] ZoomSteps = [0f, 0.25f, 0.5f, 0.75f, 1f, 1.5f, 2f, 4f, 8f];
 
     /// <summary>The smallest fixed canvas scale.</summary>
     public const float MinZoom = 0.1f;
@@ -95,23 +118,6 @@ public static class UiViewSizes
     /// <param name="scale">The current scale in screen pixels per preview pixel.</param>
     /// <param name="factor">The multiplier, above one to zoom in.</param>
     public static float Scaled(float scale, float factor) => Math.Clamp(scale * factor, MinZoom, MaxZoom);
-
-    /// <summary>The preset after the one matching a size; a size that is no preset moves to the first.</summary>
-    /// <param name="width">Current width.</param>
-    /// <param name="height">Current height.</param>
-    public static (int Width, int Height) NextPreset(int width, int height)
-    {
-        var index = Array.IndexOf(Presets, (width, height));
-        return Presets[(index + 1) % Presets.Length];
-    }
-
-    /// <summary>The zoom step after a scale; a scale that is no step moves to fit.</summary>
-    /// <param name="zoom">Current scale, 0 for fit.</param>
-    public static float NextZoom(float zoom)
-    {
-        var index = Array.FindIndex(ZoomSteps, step => Math.Abs(step - zoom) < 0.001f);
-        return ZoomSteps[(index + 1) % ZoomSteps.Length];
-    }
 
     /// <summary>The label of a zoom scale.</summary>
     /// <param name="zoom">Scale, 0 for fit.</param>

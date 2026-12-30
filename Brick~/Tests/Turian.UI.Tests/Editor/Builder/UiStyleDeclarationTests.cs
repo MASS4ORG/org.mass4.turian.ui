@@ -141,4 +141,40 @@ public sealed class UiStyleDeclarationTests
         Assert.Equal(Source, session.Source);
         Assert.NotNull(session.LastError);
     }
+
+    /// <summary>Removing a declaration keeps the text of the others, and the last one takes the attribute with it.</summary>
+    [Theory]
+    [InlineData("width: 1px; left: 2px; height: 3px", "width: 1px; height: 3px")]
+    [InlineData("left: 2px; height: 3px;", "height: 3px;")]
+    [InlineData("left: 1px; left: 2px; height: 3px", "height: 3px")]
+    [InlineData("left: 2px;", null)]
+    public void RemoveStyleDeclaration_KeepsTheOthers(string style, string? expected)
+    {
+        var tree = UiSourceTree.Parse($"<UI><Label style=\"{style}\" text=\"x\" /></UI>");
+
+        var result = tree.Result(tree.RemoveStyleDeclaration(tree.Tag("Label"), "left"));
+
+        Assert.Equal(expected is null ? "<UI><Label text=\"x\" /></UI>"
+            : $"<UI><Label style=\"{expected}\" text=\"x\" /></UI>", result);
+        Assert.Null(tree.RemoveStyleDeclaration(tree.Tag("Label"), "top"));
+    }
+
+    /// <summary>Several declarations are one undo step, and the last of a property is the one in effect.</summary>
+    [Fact]
+    public void SetStyleDeclarations_IsOneStep()
+    {
+        const string source = "<UI><Label style=\"left: 1px; left: 2px\" /></UI>";
+        var session = UiBuilderSession.CreateInMemory(source);
+        var label = session.Tree.Tag("Label");
+        Assert.Equal("2px", UiSourceTree.StyleValue(session.Tree.Find(label)!, "left"));
+        Assert.Null(UiSourceTree.StyleValue(session.Tree.Find(label)!, "top"));
+
+        Assert.True(session.SetStyleDeclarations(label, [("left", null), ("top", "4px"), ("position", "absolute")]));
+        Assert.Equal("<UI><Label style=\"top: 4px; position: absolute\" /></UI>", session.Source);
+        Assert.False(session.SetStyleDeclarations(label, [("top", "4px")]));
+
+        session.Undo();
+        Assert.Equal(source, session.Source);
+        Assert.False(session.CanUndo);
+    }
 }

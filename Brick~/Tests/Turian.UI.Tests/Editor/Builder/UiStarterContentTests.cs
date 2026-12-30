@@ -1,6 +1,8 @@
 namespace Turian.Tests;
 
-/// <summary>What "Add child" writes into a new element so it is not blank, and how Inspector labels are built.</summary>
+/// <summary>
+/// What "Add child" writes into a new element so it is not blank, and how Inspector labels are built.
+/// </summary>
 [Collection(SerialTests.Name)]
 public sealed class UiStarterContentTests : IDisposable
 {
@@ -19,7 +21,7 @@ public sealed class UiStarterContentTests : IDisposable
 
     static UiSourceElement Add(UiWorkspaceDocument document, string tag)
     {
-        UiHierarchyModel.AddChild(document.Session, document.Session.Tree.Named("root"), tag);
+        UiPaletteModel.Insert(document.Session, new UiPaletteEntry(tag, "", ""), document.Session.Tree.SlotIn("root", 1));
         return document.Session.Tree.Elements.Single(element => element.LocalName == tag && element.Attribute("id") is not null);
     }
 
@@ -50,7 +52,9 @@ public sealed class UiStarterContentTests : IDisposable
         Assert.True(Guid.TryParse(added.Attribute("id")?.Value, out _));
     }
 
-    /// <summary>A control that shows only its children gets some, as one undo step the document renders cleanly.</summary>
+    /// <summary>
+    /// A control that shows only its children gets some, as one undo step the document renders cleanly.
+    /// </summary>
     [Theory]
     [InlineData("RadioGroup", "Radio", "text", "Option 1,Option 2")]
     [InlineData("ButtonGroup", "ButtonGroupItem", "text", "Option 1,Option 2")]
@@ -82,18 +86,6 @@ public sealed class UiStarterContentTests : IDisposable
     [InlineData("Slider")]
     [InlineData("Custom")]
     public void OtherTagsGetOnlyAnId(string tag) => Assert.Equal("id", Assert.Single(Add(Open(), tag).Attributes).Name);
-
-    /// <summary>An unknown parent changes nothing.</summary>
-    [Fact]
-    public void AddingToAnUnknownParentChangesNothing()
-    {
-        var document = Open();
-        var source = document.Session.Source;
-
-        UiHierarchyModel.AddChild(document.Session, new UiNodeId(int.MaxValue), "Button");
-
-        Assert.Equal(source, document.Session.Source);
-    }
 
     /// <summary>Property and event names read as capitalized words.</summary>
     [Theory]

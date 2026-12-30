@@ -4,6 +4,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+- Added: each screen-space panel keeps its own scale
+- Added: templates shared between documents #429
+- Added: canvas toolbar #431
+- Added: style rows in the Inspector #430
+- Added: `.ui` preview in the Inspector and the asset browser
+- Added: 9-slice eidtor #431
+- Added: `.pss` highlighting
+- Fixed: palette rows without icons and names #430
+- Fixed: `gap`, `border-radius` and `font-size` ignored a value with `px`
+- Fixed: a popup opened by selecting it stayed open in the preview
+
 ## [3.0.0]
 
 - Changed: assets found by path in games without a shipped `assetCatalog.json`

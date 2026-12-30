@@ -15,7 +15,10 @@ public static class UiValue
         ["off"] = false,
     };
 
-    /// <summary>Parses a length: bare number or <c>Npx</c> → pixels; <c>N%</c> → the fraction (0..1) via <paramref name="isPercent"/>.</summary>
+    /// <summary>
+    /// Parses a length: bare number or <c>Npx</c> → pixels; <c>N%</c> → the fraction (0..1) via <paramref
+    /// name="isPercent"/>.
+    /// </summary>
     /// <param name="text">The length text.</param>
     /// <param name="value">The parsed magnitude (pixels, or the 0..1 fraction for a percentage).</param>
     /// <param name="isPercent">True when the text ended with <c>%</c>.</param>
@@ -44,11 +47,20 @@ public static class UiValue
         return float.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
     }
 
-    /// <summary>Parses a bare float (invariant culture).</summary>
+    /// <summary>Parses a number with an optional <c>px</c> after it (invariant culture).</summary>
     /// <param name="text">The number text.</param>
     /// <param name="value">The parsed value.</param>
-    public static bool TryFloat(string? text, out float value) =>
-        float.TryParse((text ?? string.Empty).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+    public static bool TryFloat(string? text, out float value)
+    {
+        value = 0f;
+        if (!TryLength(text, out var number, out var isPercent) || isPercent)
+        {
+            return false;
+        }
+
+        value = number;
+        return true;
+    }
 
     /// <summary>Parses a bool: <c>true</c>/<c>false</c>/<c>1</c>/<c>0</c>/<c>yes</c>/<c>no</c>.</summary>
     /// <param name="text">The text.</param>
@@ -85,6 +97,21 @@ public static class UiValue
         }
 
         return TryNamedColor(t, out color);
+    }
+
+    /// <summary>
+    /// The path in <c>url("path")</c>, or the text itself when it has no such wrapper; <c>none</c> is no path.
+    /// </summary>
+    /// <param name="text">The declaration's value.</param>
+    public static string? Url(string? text)
+    {
+        var path = text?.Trim();
+        if (path is ['u' or 'U', 'r' or 'R', 'l' or 'L', '(', .. var inner, ')'])
+        {
+            path = inner.Trim().Trim('"', '\'').Trim();
+        }
+
+        return path is null or "" or "none" ? null : path;
     }
 
     static bool TryHexColor(string hex, out GuiColor color)

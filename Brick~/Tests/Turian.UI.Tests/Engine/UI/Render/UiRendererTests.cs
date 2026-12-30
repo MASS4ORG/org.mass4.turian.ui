@@ -377,6 +377,58 @@ public sealed class UiRendererTests
         Assert.True(At(pixels, 20, 15).R > 200);
     }
 
+    /// <summary>A number takes a <c>px</c> after it, but a percentage is no number.</summary>
+    [Theory]
+    [InlineData("40", true, 40f)]
+    [InlineData(" 40px ", true, 40f)]
+    [InlineData("-1.5", true, -1.5f)]
+    [InlineData("40%", false, 0f)]
+    [InlineData("wide", false, 0f)]
+    [InlineData(null, false, 0f)]
+    public void Numbers_TakePixels(string? text, bool parses, float expected)
+    {
+        Assert.Equal(parses, UiValue.TryFloat(text, out var value));
+        Assert.Equal(expected, value, 0.001f);
+    }
+
+    /// <summary>Both spellings of the insets read back what they write, in one to four numbers.</summary>
+    [Fact]
+    public void Slices_ReadBothOrders()
+    {
+        var insets = new Insets(1, 2, 3, 4);
+        Assert.Equal("1,2,3,4", UiSlices.ToAttribute(insets));
+        Assert.Equal("2 3 4 1", UiSlices.ToStyle(insets));
+        Assert.Equal(insets, UiSlices.FromAttribute("1,2,3,4"));
+        Assert.Equal(insets, UiSlices.FromStyle("2px 3px 4px 1px"));
+        Assert.Equal(new Insets(5, 6, 5, 6), UiSlices.FromAttribute("5,6"));
+        Assert.Equal(new Insets(5, 6, 5, 6), UiSlices.FromStyle("6 5"));
+        Assert.Equal(new Insets(5, 6, 5, 7), UiSlices.FromStyle("6 5 7"));
+        Assert.Equal(new Insets(9), UiSlices.FromStyle("9"));
+        Assert.Null(UiSlices.FromStyle("none"));
+        Assert.Null(UiSlices.FromAttribute("1,2,3"));
+        Assert.Null(UiSlices.FromAttribute(null));
+    }
+
+    /// <summary>
+    /// An image and an inline background keep their sliced corners when they stretch, and stretch them without slices.
+    /// </summary>
+    [Theory]
+    [InlineData("<Image src='a.png' nine-slice='2' width='80' height='40' />", true)]
+    [InlineData("<Image src='a.png' width='80' height='40' />", false)]
+    [InlineData("<VisualElement style='background-image: url(a.png); background-slice: 2 2 2 2; width: 80; height: 40' />", true)]
+    [InlineData("<VisualElement style='background-image: a.png; background-slice: none; width: 80; height: 40' />", false)]
+    public void Slices_KeepTheCorners(string element, bool sliced)
+    {
+        using var surface = SKSurface.Create(new SKImageInfo(10, 10));
+        surface.Canvas.Clear(SKColors.Red);
+        surface.Canvas.DrawRect(2, 2, 6, 6, new SKPaint { Color = SKColors.Blue });
+        using var framed = surface.Snapshot();
+        var pixels = Render($"<UI>{element}</UI>", renderer => renderer.ImageResolver = name => name == "a.png" ? framed : null);
+        Assert.True(At(pixels, 1, 1).R > 200);
+        Assert.Equal(sliced, At(pixels, 8, 20).B > 200);
+        Assert.True(At(pixels, 40, 20).B > 200);
+    }
+
     /// <summary>A missing normal image renders the button's children as a container.</summary>
     [Fact]
     public void ImageButton_MissingNormalRendersChildren()

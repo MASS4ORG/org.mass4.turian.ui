@@ -8,7 +8,7 @@ public sealed partial class UiHierarchyPanel
 
     UiBuilderSession? Session => Document?.Session;
 
-    bool Editable => Session is { IsReadOnly: false };
+    bool Editable => Document is { IsReadOnly: false };
 
     /// <summary>Whether Copy has an element to copy.</summary>
     public bool CanCopy => Session is { } session && UiStructure.HasElements(session);
@@ -20,12 +20,40 @@ public sealed partial class UiHierarchyPanel
     public bool CanPaste => Editable && UiStructure.HoldsElements(clipboard?.GetClipboardText());
 
     /// <summary>Whether Delete may remove the selection, which must leave a visual top-level element.</summary>
-    public bool CanDelete => CanCut && Session is { } session && UiStructure.KeepsVisual(session.Tree, session.Selection);
+    public bool CanDelete => Document is { } open && UiStructure.CanDelete(open);
 
-    /// <summary>Whether Rename has a selected element to rename.</summary>
-    public bool CanRename => Editable && Session?.PrimarySelection is not null;
+    /// <summary>
+    /// Whether Rename has a selected element to rename; an inherited one is named where it comes from.
+    /// </summary>
+    public bool CanRename => Editable && Session is { PrimarySelection: { } id } session && session.Tree.Find(id) is not null;
 
-    /// <summary>Copies the selected elements to the clipboard; nothing changes without a clipboard to hold them.</summary>
+    /// <summary>Whether the one selected element can become a template.</summary>
+    public bool CanExtract => Session is { Selection: [var id] } session && session.CanExtractTemplate(id);
+
+    /// <summary>Whether the primary selection is a template, or an instance whose template can be opened.</summary>
+    public bool CanOpenTemplate => Document is { Session.PrimarySelection: { } id } open && open.CanOpenTemplate(id);
+
+    /// <summary>Moves the selected element into a template of the document and puts an instance in its place.</summary>
+    public void ExtractSelection() => Act(static open =>
+    {
+        if (open.Session.Selection is [var id])
+        {
+            open.Session.ExtractTemplate(id);
+        }
+    });
+
+    /// <summary>Opens the template of the selected instance for editing.</summary>
+    public void OpenSelectedTemplate() => Act(static open =>
+    {
+        if (open.Session.PrimarySelection is { } id)
+        {
+            open.OpenTemplate(id);
+        }
+    });
+
+    /// <summary>
+    /// Copies the selected elements to the clipboard; nothing changes without a clipboard to hold them.
+    /// </summary>
     public void CopySelection() => Act(open =>
     {
         if (clipboard is not null && open.Session.CopyElements(open.Session.Selection) is { } xml)
@@ -34,7 +62,9 @@ public sealed partial class UiHierarchyPanel
         }
     });
 
-    /// <summary>Cuts the selected elements to the clipboard as one undo step; nothing is removed without a clipboard.</summary>
+    /// <summary>
+    /// Cuts the selected elements to the clipboard as one undo step; nothing is removed without a clipboard.
+    /// </summary>
     public void CutSelection() => Act(open =>
     {
         if (clipboard is not null && open.Session.CutElements([.. open.Session.Selection], out var xml) && xml is not null)
@@ -44,25 +74,31 @@ public sealed partial class UiHierarchyPanel
     });
 
     /// <summary>Pastes the clipboard's elements after the primary selection, or as its last children.</summary>
-    /// <param name="asSibling">Whether the pasted elements become siblings of the selection rather than its children.</param>
+    /// <param name="asSibling">Whether the pasted elements become siblings of the selection rather than its
+    /// children.</param>
     public void PasteSelection(bool asSibling) => Act(open =>
     {
         if (clipboard?.GetClipboardText() is { } text && UiStructure.HoldsElements(text)
-            && UiStructure.InsertTarget(open.Session) is { } target)
+            && open.InsertTarget is { } target && open.Outline.Find(target) is { } node)
         {
-            open.Session.PasteElements(text, target, asSibling);
+            var slot = asSibling && node is { Parent: { } parent, IsTemplateRoot: false }
+                ? new UiOutlineSlot(parent, parent.Children.TakeWhile(child => child != node).Count() + 1)
+                : UiOutlineSlot.End(node);
+            open.Session.InsertAt(slot, text, "Paste");
         }
     });
 
     /// <summary>Inserts a copy after each selected element as one undo step.</summary>
     public void DuplicateSelection() => Act(static open => open.Session.DuplicateElements([.. open.Session.Selection]));
 
-    /// <summary>Deletes the selected elements as one undo step, when the layout keeps a visual top-level element.</summary>
+    /// <summary>
+    /// Deletes the selected elements as one undo step, when the layout keeps a visual top-level element.
+    /// </summary>
     public void DeleteSelection() => Act(static open =>
     {
-        if (UiStructure.KeepsVisual(open.Session.Tree, open.Session.Selection))
+        if (UiStructure.CanDelete(open))
         {
-            open.Session.DeleteElements([.. open.Session.Selection]);
+            open.Session.Delete(open.SelectedNodes);
         }
     });
 
@@ -144,7 +180,7 @@ public sealed partial class UiHierarchyPanel
                     adding = true;
                     elementName = string.Empty;
                 });
-            }, enabled: !open.Session.IsReadOnly);
+            }, enabled: !open.IsReadOnly);
             menu.Submenu(Content.Text(() => "Set focus"), directions =>
             {
                 FocusOption(directions, "Left", "focus-left");
@@ -166,8 +202,44 @@ public sealed partial class UiHierarchyPanel
                 enabled: CanDelete);
             menu.Item(Content.Text(() => Labeled("Rename…", UiStructureShortcuts.RenameId)), BeginRename,
                 enabled: CanRename);
+            menu.Separator();
+            TemplateItems(menu, open);
         }, id: "ui/hierarchy/menu");
     }
+
+    void TemplateItems(ContextMenuBuilder menu, UiWorkspaceDocument open)
+    {
+        menu.Item(Content.Text(() => Labeled("Extract to Template", UiStructureShortcuts.ExtractId)), ExtractSelection,
+            enabled: CanExtract);
+        menu.Item(Content.Text(() => Labeled("Open Template", UiStructureShortcuts.OpenTemplateId)), OpenSelectedTemplate,
+            enabled: CanOpenTemplate);
+        if (Holder(open) is { } holder)
+        {
+            menu.Item(Content.Text(() => "Revert to Inherited"), () => Act(static o => o.Session.RevertInherited(Inherited(o))),
+                enabled: !open.IsReadOnly && Inherited(open).Any(e => e.ChangesIn(open.Session.Tree).Any()));
+            menu.Item(Content.Text(() => "Restore Removed Elements"), () => Act(o => o.Session.RestoreRemoved(holder)),
+                enabled: !open.IsReadOnly && open.Session.HasRemoved(holder));
+        }
+
+        if (open.IsVariant)
+        {
+            menu.Item(Content.Text(() => "Open Base Document"), () => Act(static o => o.OpenBase()));
+        }
+
+        menu.Item(Content.Text(() => "Create Variant of This Document"), () => Act(static o => o.CreateVariant()),
+            enabled: open.CanCreateVariant);
+    }
+
+    static IEnumerable<UiInheritedElement> Inherited(UiWorkspaceDocument open) =>
+        open.SelectedNodes.Select(static node => node.Inherited).OfType<UiInheritedElement>();
+
+    // The instance or variant whose changes the menu is about: the selected instance, or what holds the selection's.
+    static UiNodeId? Holder(UiWorkspaceDocument open) => open.SelectedNodes switch
+    {
+        [.., { Tag: "Instance", Source: { } instance }] => instance.Id,
+        [.., { Container: { } container }] => container,
+        _ => open.IsVariant ? open.Session.Tree.Root?.Id : null,
+    };
 
     // The command's label with its shortcut in brackets, as the keybindings in force spell it.
     string Labeled(string label, string commandId) =>
@@ -185,13 +257,12 @@ public sealed partial class UiHierarchyPanel
         });
     }
 
-    // Adds to the right-clicked element, or else to the first visual top-level element.
+    // Adds to the right-clicked element, or else to where the palette would.
     void AddTag(UiWorkspaceDocument open, string tag)
     {
-        var root = open.Session.Tree.Root;
-        if ((menuTarget ?? root?.Elements.FirstOrDefault(UiStructure.IsVisual)?.Id ?? root?.Id) is { } parent)
+        if ((menuTarget ?? open.InsertTarget) is { } parent)
         {
-            open.Defer(() => UiHierarchyModel.AddChild(open.Session, parent, tag));
+            open.Defer(() => UiStructure.Append(open, new UiPaletteEntry(tag, string.Empty, string.Empty), parent));
         }
     }
 }

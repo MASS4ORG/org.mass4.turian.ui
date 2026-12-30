@@ -29,7 +29,7 @@ public readonly record struct UiInspectorField(string Name, string Value, UiFiel
 /// </summary>
 public sealed partial class UiInspectorModel : IInspectorSource
 {
-    static readonly string[] Standard = ["name", "class", "text"];
+    internal static readonly string[] Standard = ["name", "class", "text"];
 
     /// <inheritdoc />
     public Type SelectionType => typeof(UiElementSubject);
@@ -42,17 +42,20 @@ public sealed partial class UiInspectorModel : IInspectorSource
             return null;
         }
 
-        var session = subject.Document.Session;
-        var element = session.Tree.Find(subject.Id)!;
-        var properties = Rows(session.Tree, element).Select(row => row.Kind switch
+        var properties = subject.Rows().Select(row => row.Kind switch
         {
             UiInspectorRowKind.Typed => TypedProperty(subject, row.Property!),
             UiInspectorRowKind.Event => EventProperty(subject, row.Field.Name),
-            _ => Property(subject, row.Field, IsSecret(element, row.Field.Name)),
+            _ => Property(subject, row.Field, IsSecret(subject.Tag, row.Field.Name)),
         }).ToList();
-        if (session.IsReadOnly)
+        if (subject.HasStyles)
         {
-            return new InspectorSchema(UiHierarchyModel.Label(element), properties);
+            properties.AddRange(StyleProperties(subject));
+        }
+
+        if (subject.IsReadOnly)
+        {
+            return new InspectorSchema(subject.Label, properties);
         }
 
         properties.Add(new InspectorProperty($"turian.ui.new-attribute.{subject.Key}", "New Attribute", typeof(string),
@@ -60,7 +63,7 @@ public sealed partial class UiInspectorModel : IInspectorSource
         {
             Tooltip = "The name of an attribute to add to the element.",
         });
-        return new InspectorSchema(UiHierarchyModel.Label(element), properties,
+        return new InspectorSchema(subject.Label, properties,
         [
             new Autoformers.Button("Add Attribute", () => AddDraft(subject),
                 () => IsValidAttributeName(subject.NewAttribute.Trim())),
@@ -149,32 +152,29 @@ public sealed partial class UiInspectorModel : IInspectorSource
     }
 
     // Accessors read the element again each time, since edits and undo replace the tree.
-    static bool IsSecret(UiSourceElement element, string attribute) =>
-        UiWidgetCatalog.Find(element.LocalName)?.Properties.Any(property => property.Attribute == attribute
+    static bool IsSecret(string tag, string attribute) =>
+        UiWidgetCatalog.Find(tag)?.Properties.Any(property => property.Attribute == attribute
             && property.Property.IsDefined(typeof(UiSecretAttribute), inherit: true)) == true;
 
     static InspectorProperty Property(UiElementSubject subject, UiInspectorField described, bool secret)
     {
         var name = described.Name;
-        var session = subject.Document.Session;
-        UiInspectorField Current() => session.Tree.Find(subject.Id) is { } element
-            ? Field(session.Tree, element, name)
-            : new UiInspectorField(name, string.Empty, UiFieldKind.Attribute, false);
-
+        UiInspectorField Current() => subject.Field(name);
         return new InspectorProperty(name, name, typeof(string),
             () => secret ? string.Empty : Current().Value,
-            value => Commit(session, subject.Id, Current(), value as string ?? string.Empty))
+            value => subject.Write(Current(), value as string ?? string.Empty))
         {
-            IsReadOnly = session.IsReadOnly,
+            // An override names its element, so it cannot rename it.
+            IsReadOnly = subject.IsReadOnly || (name == "name" && subject.Inherited is not null),
             IsSet = () => Current().Removable,
-            Reset = described.Kind == UiFieldKind.Attribute ? () => Remove(session, subject.Id, Current()) : null,
+            Reset = described.Kind == UiFieldKind.Attribute ? () => subject.Erase(Current()) : null,
             Attributes = name == "text" ? [new TextAreaAttribute(1, 6)] : [],
         };
     }
 
     static void AddDraft(UiElementSubject subject)
     {
-        if (Add(subject.Document.Session, subject.Id, subject.NewAttribute))
+        if (subject.AddAttribute(subject.NewAttribute.Trim()))
         {
             subject.NewAttribute = string.Empty;
         }
@@ -182,7 +182,7 @@ public sealed partial class UiInspectorModel : IInspectorSource
 
     static bool IsStart(char c) => char.IsLetter(c) || c is '_' or ':';
 
-    static UiInspectorField Field(UiSourceTree tree, UiSourceElement element, string name)
+    internal static UiInspectorField Field(UiSourceTree tree, UiSourceElement element, string name)
         => name == "text" ? TextField(tree, element) : Attribute(element, name);
 
     static UiInspectorField Attribute(UiSourceElement element, string name)

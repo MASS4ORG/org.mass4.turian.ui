@@ -2,7 +2,9 @@ using System.Linq;
 
 namespace Turian.Editor.UI;
 
-/// <summary>The element tree of one UI document, which selects elements in the document and edits its structure.</summary>
+/// <summary>
+/// The element tree of one UI document, which selects elements in the document and edits its structure.
+/// </summary>
 /// <param name="workspace">The open tabs.</param>
 /// <param name="documentId">The id of the panel's document.</param>
 /// <param name="shortcuts">The shortcut bindings the menu shows beside each command; null shows none.</param>
@@ -17,6 +19,7 @@ public sealed partial class UiHierarchyPanel(AssetWorkspace workspace, string do
     UiNodeId? renaming;
     string elementName = string.Empty;
     string renameText = string.Empty;
+    UiNodeId? clicked;
     float dropOffset;
 
     /// <summary>The panel's id in the dock layout.</summary>
@@ -50,7 +53,7 @@ public sealed partial class UiHierarchyPanel(AssetWorkspace workspace, string do
                     .Width(Size.Expand());
                 if (gui.Pass == Pass.Pass2Render && gui.Input.IsKeyPressed(KeyboardKey.Enter))
                 {
-                    if (UiXmlText.IsName(elementName) && !open.Session.IsReadOnly)
+                    if (UiXmlText.IsName(elementName) && !open.IsReadOnly)
                     {
                         AddTag(open, elementName);
                     }
@@ -70,6 +73,10 @@ public sealed partial class UiHierarchyPanel(AssetWorkspace workspace, string do
                     {
                         return;
                     }
+
+                    // Two quick clicks on different rows are no double-click.
+                    var again = clicked == id;
+                    clicked = id;
                     if (e.Button == MouseButton.Right)
                     {
                         menuTarget = id;
@@ -78,6 +85,11 @@ public sealed partial class UiHierarchyPanel(AssetWorkspace workspace, string do
                         {
                             open.Defer(() => open.Select([id]));
                         }
+                    }
+                    else if (e is { Button: MouseButton.Left, ClickCount: 2 } && again && open.CanOpenTemplate(id))
+                    {
+                        clicked = null;
+                        open.Defer(() => open.OpenTemplate(id));
                     }
                     else if (e.Button == MouseButton.Left && focusPick is { } pick && pick.Origin != id)
                     {
@@ -99,7 +111,7 @@ public sealed partial class UiHierarchyPanel(AssetWorkspace workspace, string do
                     }
                 },
                 dragPayload: item => !open.Session.IsReadOnly && item.Tag is UiNodeId id
-                    && open.Session.Tree.Find(id)?.Parent is not null ? new UiElementDrag(open, Dragged(open.Session, id)) : null,
+                    && open.Outline.Find(id) is { } node && UiStructure.CanMove(node) ? new UiElementDrag(open, Dragged(open.Session, id)) : null,
                 dropAccept: payload =>
                 {
                     var node = gui.CurrentNode;
@@ -123,10 +135,10 @@ public sealed partial class UiHierarchyPanel(AssetWorkspace workspace, string do
                     switch (payload)
                     {
                         case UiElementDrag drag:
-                            open.Defer(() => MoveDropped(open.Session, drag.Ids, target, y));
+                            open.Defer(() => MoveDropped(open, drag.Ids, target, y));
                             break;
                         case UiPaletteDrag palette:
-                            open.Defer(() => InsertDropped(open.Session, palette.Entry, target, y));
+                            open.Defer(() => InsertDropped(open, palette.Entry, target, y));
                             break;
                     }
                 }, id: "ui/hierarchy/tree");
@@ -165,60 +177,38 @@ public sealed partial class UiHierarchyPanel(AssetWorkspace workspace, string do
     /// The parent and index a drop at a row lands at: the middle of the row makes the dropped elements its last
     /// children, the top or bottom edge puts them before or after it. Null when that would move an element into itself.
     /// </summary>
-    static (UiSourceElement Parent, int Index)? DropSlot(UiBuilderSession session, UiNodeId target, float offset,
-        IReadOnlyList<UiNodeId> moving)
+    static UiOutlineSlot? DropSlot(UiOutline outline, UiNodeId target, float offset, IReadOnlyList<UiNodeId> moving)
     {
-        if (session.Tree.Find(target) is not { } row || moving.Contains(target))
+        if (outline.Find(target) is not { } row || row.IsInside(moving))
         {
             return null;
         }
 
-        var asChild = (offset >= 0.25f && offset <= 0.75f) || row.Parent is null;
-        if ((asChild ? row : row.Parent as UiSourceElement) is not { } parent || IsInside(parent, moving))
+        var takes = UiStructure.TakesChildren(outline, row);
+        var fixedPlace = row.Parent is null || row.IsTemplateRoot;
+        if (fixedPlace || (takes && offset is >= 0.25f and <= 0.75f))
         {
-            return null;
+            var children = row.Children.Count(child => !moving.Contains(child.Id));
+            return takes ? new UiOutlineSlot(row, children) : null;
         }
 
-        var siblings = parent.Elements.Where(child => !moving.Contains(child.Id)).ToList();
-        var index = asChild ? siblings.Count : siblings.TakeWhile(child => child.Id != target).Count();
-        return (parent, index + (!asChild && offset > 0.75f ? 1 : 0));
+        var before = row.Parent!.Children.Where(child => !moving.Contains(child.Id)).TakeWhile(child => child != row).Count();
+        return new UiOutlineSlot(row.Parent, before + (offset > 0.5f ? 1 : 0));
     }
 
-    // Whether the element or one of its ancestors is one of the ids.
-    static bool IsInside(UiSourceElement element, IReadOnlyList<UiNodeId> ids)
+    static void MoveDropped(UiWorkspaceDocument open, IReadOnlyList<UiNodeId> ids, UiNodeId target, float offset)
     {
-        for (UiSourceNode? node = element; node is UiSourceElement current; node = node.Parent)
+        if (DropSlot(open.Outline, target, offset, ids) is { } slot)
         {
-            if (ids.Contains(current.Id))
-            {
-                return true;
-            }
+            UiStructure.Move(open, ids, slot);
         }
-
-        return false;
     }
 
-    static void MoveDropped(UiBuilderSession session, IReadOnlyList<UiNodeId> ids, UiNodeId target, float offset)
+    static void InsertDropped(UiWorkspaceDocument open, UiPaletteEntry entry, UiNodeId target, float offset)
     {
-        var moving = ids.Where(id => session.Tree.Find(id)?.Parent is not null).ToList();
-        if (moving.Count == 0 || DropSlot(session, target, offset, moving) is not { } slot)
+        if (DropSlot(open.Outline, target, offset, []) is { } slot)
         {
-            return;
-        }
-
-        if (slot.Parent != session.Tree.Root && !UiStructure.KeepsVisual(session.Tree, moving))
-        {
-            return;
-        }
-
-        session.MoveElements(moving, slot.Parent.Id, slot.Index);
-    }
-
-    static void InsertDropped(UiBuilderSession session, UiPaletteEntry entry, UiNodeId target, float offset)
-    {
-        if (DropSlot(session, target, offset, []) is { } slot)
-        {
-            UiPaletteModel.Insert(session, entry, slot.Parent.Id, slot.Index);
+            UiPaletteModel.Insert(open.Session, entry, slot);
         }
     }
 }

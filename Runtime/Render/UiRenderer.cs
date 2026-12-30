@@ -13,9 +13,9 @@ namespace Turian.Engine.UI;
 /// </remarks>
 public sealed partial class UiRenderer
 {
-    readonly UiDocument document;
+    readonly UiDocument source;
+    UiDocument document => Composition.Document;
     readonly Dictionary<string, object> state = new(StringComparer.Ordinal);
-    readonly Dictionary<string, UiElement> expandedTemplates = new(StringComparer.Ordinal);
     readonly Stack<(string Alias, object? Item)> repeatScope = new();
     (UiElement Host, UiElement Expanded)? instanceHost;
     readonly Dictionary<(string? Key, string? Source), string> preparedText = [];
@@ -32,7 +32,19 @@ public sealed partial class UiRenderer
 
     /// <summary>Creates a renderer for a document.</summary>
     /// <param name="document">The parsed document to render.</param>
-    public UiRenderer(UiDocument document) => this.document = document ?? throw new ArgumentNullException(nameof(document));
+    public UiRenderer(UiDocument document) => source = document ?? throw new ArgumentNullException(nameof(document));
+
+    /// <summary>Creates a renderer for a document whose references are already loaded.</summary>
+    /// <param name="composition">The composed document.</param>
+    public UiRenderer(UiComposition composition)
+        : this((composition ?? throw new ArgumentNullException(nameof(composition))).Document)
+    {
+        this.composition = composition;
+        foreach (var message in composition.Diagnostics)
+        {
+            ReportDiagnostic(message);
+        }
+    }
 
     /// <summary>Event handlers by method name, invoked when a matching element event fires.</summary>
     public IDictionary<string, Action> Handlers { get; } = new Dictionary<string, Action>(StringComparer.Ordinal);
@@ -40,7 +52,9 @@ public sealed partial class UiRenderer
     /// <summary>Resolves an image <c>src</c> (path or <c>asset://</c>) to an image, or <c>null</c>.</summary>
     public Func<string, SKImage?>? ImageResolver { get; set; }
 
-    /// <summary>Resolves a font reference (path, <c>asset://</c> or family name) to a base font, or <c>null</c>.</summary>
+    /// <summary>
+    /// Resolves a font reference (path, <c>asset://</c> or family name) to a base font, or <c>null</c>.
+    /// </summary>
     public Func<string, Font?>? FontResolver { get; set; }
 
     /// <summary>
@@ -56,6 +70,12 @@ public sealed partial class UiRenderer
     /// order and for the same elements as <see cref="ElementBoundsSink"/>. Null by default, so no values are read.
     /// </summary>
     public Action<UiElement, UiElementLayout>? ElementLayoutSink { get; set; }
+
+    /// <summary>
+    /// Receives what the style sheets resolve to for each element <see cref="ElementBoundsSink"/> reports, without its
+    /// inline style. Null by default, so nothing is resolved.
+    /// </summary>
+    public Action<UiElement, ResolvedStyle>? ElementStyleSink { get; set; }
 
     /// <summary>
     /// Chooses the shown page of a <c>Tabs</c> element instead of its own state, or null to keep it: a tool shows
@@ -98,7 +118,7 @@ public sealed partial class UiRenderer
     {
         if (element.Instance is { } instance)
         {
-            PrepareInstance(instance, widgets);
+            PrepareInstance(element, instance, widgets);
         }
         else if (element.Repeat is { } repeat)
         {
@@ -111,9 +131,9 @@ public sealed partial class UiRenderer
         }
     }
 
-    void PrepareInstance(UiInstanceRef instance, UiWidgetSet widgets)
+    void PrepareInstance(UiElement host, UiInstanceRef instance, UiWidgetSet widgets)
     {
-        if (ExpandInstance(instance) is { } expanded)
+        if (Expand(host, instance) is { } expanded)
         {
             PrepareElement(expanded, widgets);
         }
@@ -291,6 +311,7 @@ public sealed partial class UiRenderer
         navigationScopeSequence = 0;
 
         gui.StyleSheets.Clear();
+        (appliedScope, scopedSheets) = ([], 0);
         foreach (var sheet in StyleSheets)
         {
             gui.StyleSheets.Add(sheet);
@@ -330,6 +351,24 @@ public sealed partial class UiRenderer
     {
         if (el.Tag == tooltipTag || (buttons.TryGetValue(el, out var button) && !button.IsVisible)) { return; }
         Visit(el);
+        // Content and template are named apart, so a name may occur in both under one parent.
+        using var content = slotted.Contains(el) ? gui.ItemKey(identities[el]) : default;
+        var outerScope = appliedScope;
+        var scope = templateSheets.Count > 0 ? el.Scope?.Sheets ?? [] : outerScope;
+        if (!ReferenceEquals(scope, outerScope))
+        {
+            ApplyScope(gui, scope);
+        }
+
+        RenderScoped(gui, el);
+        if (!ReferenceEquals(scope, outerScope))
+        {
+            ApplyScope(gui, outerScope);
+        }
+    }
+
+    void RenderScoped(Gui gui, UiElement el)
+    {
         if (el.Instance is { } instance)
         {
             RenderInstance(gui, el, instance);
@@ -339,6 +378,17 @@ public sealed partial class UiRenderer
         if (el.Repeat is { } repeat)
         {
             RenderRepeat(gui, el, repeat);
+            return;
+        }
+
+        // A slot has no box of its own: what fills it lays out in its parent.
+        if (el.Tag == UiElement.SlotTag)
+        {
+            foreach (var child in el.Children)
+            {
+                RenderElement(gui, child);
+            }
+
             return;
         }
 
@@ -378,13 +428,16 @@ public sealed partial class UiRenderer
     {
         ElementBoundsSink?.Invoke(el, node.Rect, clip);
         ElementLayoutSink?.Invoke(el, UiElementLayout.From(node));
+        ElementStyleSink?.Invoke(el, SheetStyle(gui, el));
         var painted = PaintedBoundsSink is not null && IsPainted(gui, el, widget);
         if (painted)
         {
             PaintedBoundsSink!(el, node.Rect, clip);
         }
 
-        if (instanceHost is var (host, expanded) && ReferenceEquals(el, expanded))
+        // An expanded root of another document is already located at its instance.
+        if (instanceHost is var (host, expanded) && ReferenceEquals(el, expanded)
+            && !ReferenceEquals(el.SourceElement, host.SourceElement))
         {
             ElementBoundsSink?.Invoke(host, node.Rect, clip);
             ElementLayoutSink?.Invoke(host, UiElementLayout.From(node));
@@ -429,7 +482,9 @@ public sealed partial class UiRenderer
         return new Rect(x, y, Math.Max(0, right - x), Math.Max(0, bottom - y));
     }
 
-    /// <summary>Puts back the clip <see cref="EnterClip"/> returned, once a clipping container's children are drawn.</summary>
+    /// <summary>
+    /// Puts back the clip <see cref="EnterClip"/> returned, once a clipping container's children are drawn.
+    /// </summary>
     internal void RestoreClip(Rect? outer) => clip = outer;
 
     /// <summary>

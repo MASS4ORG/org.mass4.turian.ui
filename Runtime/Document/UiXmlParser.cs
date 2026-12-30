@@ -41,6 +41,11 @@ public static class UiXmlParser
             throw Fail(root, $"Root element must be <UI>, found <{root.Name.LocalName}>");
         }
 
+        if (OptionalAttribute(root, "base") is { } baseReference)
+        {
+            return ParseVariant(root, baseReference);
+        }
+
         var styleSheets = new List<string>();
         var templates = new Dictionary<string, UiTemplate>();
         var bindings = new List<UiBinding>();
@@ -80,9 +85,17 @@ public static class UiXmlParser
             }
         }
 
+        // A library shows its templates stacked, so it can be looked at; the container has no place in the source.
+        if (visualRoot is null && templates.Count > 0)
+        {
+            visualRoot = new UiElement { Tag = "VisualElement" };
+            visualRoot.Children.AddRange(templates.Values.Select(static t =>
+                t.Defaults.Count == 0 ? t.Root : UiDocument.Filled(t, new Dictionary<string, string>())));
+        }
+
         if (visualRoot is null)
         {
-            throw Fail(root, "<UI> must contain a visual element");
+            throw Fail(root, "<UI> must contain a visual element or a template");
         }
 
         if (strayRoots.Count > 0)
@@ -127,6 +140,112 @@ public static class UiXmlParser
         return ParseElement(el, []);
     }
 
+    static UiDocument ParseVariant(XElement root, string baseReference)
+    {
+        var styleSheets = new List<string>();
+        var changes = new List<UiChange>();
+        var bindings = new List<UiBinding>();
+        foreach (var child in root.Elements())
+        {
+            switch (child.Name.LocalName)
+            {
+                case "Style":
+                    styleSheets.Add(RequireAttr(child, "src"));
+                    break;
+                case var tag when IsChange(tag):
+                    changes.Add(ParseChange(child, bindings));
+                    break;
+                default:
+                    throw Fail(child, "A variant holds only <Style>, <Override>, <Insert>, <Remove> and <Move>, "
+                        + $"found <{child.Name.LocalName}>");
+            }
+        }
+
+        return new UiDocument
+        {
+            Base = baseReference,
+            Changes = changes,
+            Bindings = bindings,
+            StyleSheets = styleSheets,
+            ControllerType = OptionalAttribute(root, "controller"),
+            InitialFocus = OptionalAttribute(root, "initial-focus"),
+            CancelHandler = OptionalAttribute(root, "cancel"),
+        };
+    }
+
+    static bool IsChange(string tag) => tag is "Override" or "Insert" or "Remove" or "Move";
+
+    static UiChange ParseChange(XElement el, List<UiBinding> bindings)
+    {
+        var kind = Enum.Parse<UiChangeKind>(el.Name.LocalName);
+        var (line, column) = (LineOf(el), ColumnOf(el));
+        switch (kind)
+        {
+            case UiChangeKind.Remove:
+                return new UiChange(kind, RequireAttr(el, "target"), line, column);
+            case UiChangeKind.Move:
+                var (moveTo, destination) = ParsePlace(el);
+                return new UiChange(kind, RequireAttr(el, "target"), line, column)
+                {
+                    Place = moveTo,
+                    Destination = destination,
+                };
+            case UiChangeKind.Insert:
+                var (place, target) = ParsePlace(el);
+                var elements = el.Elements().Select(child => ParseElement(child, bindings)).ToList();
+                return elements.Count == 0
+                    ? throw Fail(el, "<Insert> needs at least one element")
+                    : new UiChange(kind, target, line, column) { Place = place, Elements = elements };
+            default:
+                return new UiChange(kind, RequireAttr(el, "target"), line, column) { Attributes = ParseValues(el) };
+        }
+    }
+
+    static (UiChangePlace Place, string Name) ParsePlace(XElement el)
+    {
+        var places = el.Attributes().Where(static a => a.Name.LocalName is "into" or "before" or "after").ToList();
+        return places.Count == 1
+            ? (Enum.Parse<UiChangePlace>(places[0].Name.LocalName, ignoreCase: true), places[0].Value)
+            : throw Fail(el, $"<{el.Name.LocalName}> takes exactly one of into, before and after");
+    }
+
+    static Dictionary<string, string> ParseValues(XElement el)
+    {
+        var attributes = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var attribute in el.Attributes().Where(static a => !a.IsNamespaceDeclaration))
+        {
+            var name = attribute.Name.LocalName;
+            if (name is "target") { continue; }
+            if (name is "name") { throw Fail(el, "<Override> cannot rename an element"); }
+            if (BindingExpression.IsBinding(attribute.Value)) { ParseBindingExpr(el, attribute.Value); }
+            attributes[name] = attribute.Value;
+        }
+
+        return attributes;
+    }
+
+    /// <summary>Gives an attribute a new value, dropping whatever the old one was read as.</summary>
+    internal static void Replace(UiElement element, string name, string value)
+    {
+        if (name == "class")
+        {
+            element.Classes.Clear();
+        }
+        else if (name == "style")
+        {
+            element.InlineStyle.Clear();
+        }
+        else
+        {
+            var target = name.StartsWith("binding-", StringComparison.Ordinal) ? name["binding-".Length..] : name;
+            element.Attributes.Remove(target);
+            element.Events.Remove(target);
+            element.AttributeBindings.RemoveAll(b => b.TargetAttribute == target);
+        }
+
+        ParseAttribute(new XElement(element.Tag), element, name, value);
+    }
+
     static void CollectBindings(XElement bindingsElement, List<UiBinding> into)
     {
         foreach (var b in bindingsElement.Elements().Where(static e => e.Name.LocalName == "Binding"))
@@ -141,7 +260,12 @@ public static class UiXmlParser
         var body = child.Elements().SingleOrDefault()
                    ?? throw Fail(child, "<Template> must contain exactly one root element");
         return new UiTemplate(name, ParseElement(body, bindings), body.ToString(SaveOptions.DisableFormatting),
-            LineOf(child));
+            LineOf(child))
+        {
+            Defaults = child.Attributes()
+                .Where(static a => a.Name.LocalName != "name" && !a.IsNamespaceDeclaration)
+                .ToDictionary(static a => a.Name.LocalName, static a => a.Value, StringComparer.Ordinal),
+        };
     }
 
     static UiElement ParseElement(XElement el, List<UiBinding> bindings)
@@ -159,7 +283,7 @@ public static class UiXmlParser
             Name = el.Attribute("name")?.Value,
             Text = innerText.Length > 0 ? innerText : null,
             Repeat = ParseRepeat(el),
-            Instance = ParseInstance(el),
+            Instance = ParseInstance(el, bindings),
             Line = LineOf(el),
             Column = ColumnOf(el),
         };
@@ -182,7 +306,11 @@ public static class UiXmlParser
                 continue;
             }
 
-            element.Children.Add(ParseElement(childEl, bindings));
+            // An instance's changes are read with it; its other children are the content of its slots.
+            if (element.Instance is null || !IsChange(childEl.Name.LocalName))
+            {
+                element.Children.Add(ParseElement(childEl, bindings));
+            }
         }
 
         return element;
@@ -206,7 +334,7 @@ public static class UiXmlParser
         return new UiRepeat(BindingExpression.Parse(items).Path, el.Attribute("as")?.Value ?? "item");
     }
 
-    static UiInstanceRef? ParseInstance(XElement el)
+    static UiInstanceRef? ParseInstance(XElement el, List<UiBinding> bindings)
     {
         if (el.Name.LocalName != "Instance")
         {
@@ -215,9 +343,14 @@ public static class UiXmlParser
 
         var template = RequireAttr(el, "template");
         var parameters = el.Attributes()
-            .Where(static a => a.Name.LocalName is not ("template" or "name") && !a.IsNamespaceDeclaration)
+            .Where(static a => a.Name.LocalName is not ("template" or "name" or "src") && !a.IsNamespaceDeclaration)
             .ToDictionary(static a => a.Name.LocalName, static a => a.Value, StringComparer.Ordinal);
-        return new UiInstanceRef(template, parameters);
+        var changes = el.Elements().Where(static e => IsChange(e.Name.LocalName))
+            .Select(e => ParseChange(e, bindings)).ToList();
+        return new UiInstanceRef(template, parameters, el.Attribute("src")?.Value)
+        {
+            Changes = changes.Count > 0 ? changes : null,
+        };
     }
 
     static void ParseAttribute(XElement source, UiElement element, string name, string value)

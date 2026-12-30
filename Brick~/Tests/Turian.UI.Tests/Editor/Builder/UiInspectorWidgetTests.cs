@@ -1,6 +1,8 @@
 namespace Turian.Tests;
 
-/// <summary>What the Inspector, the hierarchy menu and the diagnostics know about widgets from any loaded assembly.</summary>
+/// <summary>
+/// What the Inspector, the hierarchy menu and the diagnostics know about widgets from any loaded assembly.
+/// </summary>
 [Collection(SerialTests.Name)]
 public sealed class UiInspectorWidgetTests : IDisposable
 {
@@ -17,7 +19,9 @@ public sealed class UiInspectorWidgetTests : IDisposable
 
     static InspectorProperty Row(InspectorSchema schema, string id) => schema.Properties.Single(row => row.Id == id);
 
-    static string[] Labels(InspectorSchema schema) => [.. schema.Properties.Select(static row => row.Label)];
+    // The rows of the element itself; the style rows below them sit in a category.
+    static string[] Labels(InspectorSchema schema) =>
+        [.. schema.Properties.Where(static row => string.IsNullOrEmpty(row.Category)).Select(static row => row.Label)];
 
     static string? Attribute(UiWorkspaceDocument document, string element, string name) =>
         document.Session.Tree.Find(document.Session.Tree.Named(element))!.Attribute(name)?.Value;
@@ -65,7 +69,9 @@ public sealed class UiInspectorWidgetTests : IDisposable
     public void HumanizeSplitsAndCapitalizesWords(string name, string label) =>
         Assert.Equal(label, UiInspectorModel.Humanize(name));
 
-    /// <summary>A widget of the test assembly gets one typed row per property that reads, writes and resets its attribute.</summary>
+    /// <summary>
+    /// A widget of the test assembly gets one typed row per property that reads, writes and resets its attribute.
+    /// </summary>
     [Fact]
     public void TestAssemblyWidgetHasTypedRows()
     {
@@ -126,7 +132,9 @@ public sealed class UiInspectorWidgetTests : IDisposable
         Assert.True(document.Session.History.CanUndo);
     }
 
-    /// <summary>A value the property cannot read stays visible as text and is not replaced until someone edits it.</summary>
+    /// <summary>
+    /// A value the property cannot read stays visible as text and is not replaced until someone edits it.
+    /// </summary>
     [Fact]
     public void UnreadableValueStaysAsRawText()
     {
@@ -238,7 +246,9 @@ public sealed class UiInspectorWidgetTests : IDisposable
         Assert.Null(schema.Actions);
     }
 
-    /// <summary>A reload changes the rows: the Inspector is asked to describe again, and an unloaded widget leaves text rows.</summary>
+    /// <summary>
+    /// A reload changes the rows: the Inspector is asked to describe again, and an unloaded widget leaves text rows.
+    /// </summary>
     [Fact]
     public void ReloadRefreshesTheRowsAndUnloadFallsBackToText()
     {
@@ -318,7 +328,7 @@ public sealed class UiInspectorWidgetTests : IDisposable
         Assert.Equal([tag], Assert.Single(loaded, group => group.Category == category).Tags);
         var (document, _) = Open("""<Label name="target" />""");
         var root = document.Session.Tree.Named("root");
-        UiHierarchyModel.AddChild(document.Session, root, tag);
+        UiPaletteModel.Insert(document.Session, new UiPaletteEntry(tag, "", ""), document.Session.Tree.SlotIn("root", 0));
         var added = document.Session.Tree.Elements.Single(element => element.LocalName == tag);
         Assert.Equal(root, ((UiSourceElement)added.Parent!).Id);
         Assert.True(Guid.TryParse(added.Attribute("id")?.Value, out _));
@@ -329,7 +339,9 @@ public sealed class UiInspectorWidgetTests : IDisposable
         Assert.DoesNotContain(UiHierarchyModel.AddChildGroups(), group => group.Category == category);
     }
 
-    /// <summary>An element no widget claims is warned about, follows loaded widgets, and never changes the source.</summary>
+    /// <summary>
+    /// An element no widget claims is warned about, follows loaded widgets, and never changes the source.
+    /// </summary>
     [Fact]
     public void UnknownTagsGetAWarning()
     {

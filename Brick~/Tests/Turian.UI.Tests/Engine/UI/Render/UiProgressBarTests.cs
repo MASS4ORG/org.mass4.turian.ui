@@ -142,4 +142,18 @@ public sealed class UiProgressBarTests
         Assert.True(ui.IsColor(pixels, 20, 10, 0, 255, 0), "a 0.1 chunk at 0.15 s should span 5% to 15% of the track");
         Assert.True(ui.IsColor(pixels, 100, 10, 255, 0, 0), "the middle should be bare track");
     }
+
+    /// <summary>Without a sheet the bar still has a size and shows its value, in the text color.</summary>
+    [Fact]
+    public void AnUnstyledBarIsVisible()
+    {
+        var ui = new UiFrameHarness("""
+            <UI><VisualElement style="flex-direction: row"><ProgressBar value="0.5" style="color: #ff0000" /></VisualElement></UI>
+            """);
+
+        var pixels = ui.Frame();
+
+        Assert.True(ui.IsColor(pixels, 30, 8, 255, 0, 0), "the filled half");
+        Assert.False(ui.IsColor(pixels, 90, 8, 255, 0, 0), "the rest is fainter");
+    }
 }

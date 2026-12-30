@@ -22,6 +22,9 @@ public sealed partial class UiWorkspaceDocument
     /// <summary>The element rows the hierarchy panel draws.</summary>
     public UiHierarchyModel Hierarchy { get; } = new();
 
+    /// <summary>The palette groups the user folded, which stay folded while the document is open.</summary>
+    internal HashSet<string> FoldedPaletteGroups { get; } = new(StringComparer.Ordinal);
+
     /// <summary>The messages to show above the canvas, most important first, as of the last frame.</summary>
     public IReadOnlyList<UiBanner> Banners { get; private set; } = [];
 
@@ -62,7 +65,7 @@ public sealed partial class UiWorkspaceDocument
 
         RefreshReadOnly();
         CheckSource();
-        Preview.Background = UiBuilderStyle.Theme.EditorArea;
+        FollowTemplates();
         RevealSelection();
         Preview.Update();
         Views.Sync();
@@ -167,17 +170,14 @@ public sealed partial class UiWorkspaceDocument
 
     void OnAssetsChanged() => checkRequested = true;
 
-    // Selecting an element the preview does not draw shows its tab or window in the preview, never in the source.
+    // Selecting an element the preview does not draw shows its tab or window in the preview, never in the source, and
+    // leaving it for another element or for none puts the preview back.
     void RevealSelection()
     {
-        var primary = Session.PrimarySelection;
-        if (primary != revealed)
+        if (Session.PrimarySelection != revealed)
         {
-            revealed = primary;
-            if (primary is { } id)
-            {
-                Preview.Reveal(id);
-            }
+            revealed = Session.PrimarySelection;
+            Preview.Reveal(revealed);
         }
     }
 

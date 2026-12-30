@@ -1,6 +1,8 @@
 namespace Turian.Tests;
 
-/// <summary>Hierarchy search, the selection that filtered rows keep, and the palette of widgets and templates.</summary>
+/// <summary>
+/// Hierarchy search, the selection that filtered rows keep, and the palette of widgets and templates.
+/// </summary>
 public sealed class UiHierarchyFilterTests
 {
     static readonly string Document = """
@@ -20,7 +22,9 @@ public sealed class UiHierarchyFilterTests
 
     static string[] Labels(UiHierarchyModel model) => [.. model.Rows.Select(static r => r.Label)];
 
-    /// <summary>A filter keeps matching rows with their ancestors, ignores case, and empty text restores every row.</summary>
+    /// <summary>
+    /// A filter keeps matching rows with their ancestors, ignores case, and empty text restores every row.
+    /// </summary>
     [Fact]
     public void Filter_KeepsMatchesWithAncestorsAndEmptyShowsAll()
     {
@@ -47,7 +51,9 @@ public sealed class UiHierarchyFilterTests
         Assert.Equal(session.Tree.Elements.Count, model.Rows.Count);
     }
 
-    /// <summary>A selected element the filter hides stays selected when the user changes the visible selection.</summary>
+    /// <summary>
+    /// A selected element the filter hides stays selected when the user changes the visible selection.
+    /// </summary>
     [Fact]
     public void Filter_KeepsHiddenSelectionWhenTheUserSelectsVisibleRows()
     {
@@ -78,9 +84,8 @@ public sealed class UiHierarchyFilterTests
 
         var widgets = palette.Entries.Where(static e => e.InstanceXml is null).Select(static e => e.Name);
         Assert.Equal(UiHierarchyModel.AddChildGroups().SelectMany(static group => group.Tags), widgets);
-        var card = Assert.Single(palette.Entries, static e => e.Category == "Templates");
-        Assert.Equal(new UiPaletteEntry("Card", "Templates", string.Empty, "<Instance template=\"Card\" />"), card);
-        Assert.Equal(card, palette.Entries[^1]);
+        Assert.Equal([("Card", "Instance"), ("Slot", "Slot")], palette.Entries.Skip(widgets.Count())
+            .Where(static e => e.Category == "Templates").Select(static e => (e.Name, e.IconName)));
     }
 
     /// <summary>The palette filter matches name, description and category; empty text returns everything.</summary>
@@ -97,15 +102,17 @@ public sealed class UiHierarchyFilterTests
         Assert.Empty(palette.Filter("no such widget anywhere"));
     }
 
-    /// <summary>Inserting a widget uses its starter content at the index and selects it; undo restores the text.</summary>
+    /// <summary>
+    /// Inserting a widget uses its starter content at the index and selects it; undo restores the text.
+    /// </summary>
     [Fact]
     public void Palette_InsertsAWidgetAtAnIndexAsOneUndoStep()
     {
         var session = Session();
         var palette = new UiPaletteModel(session.Tree);
-        var root = session.Tree.Named("root");
 
-        var id = UiPaletteModel.Insert(session, palette.Entries.Single(static e => e.Name == "Button"), root, 0);
+        var id = UiPaletteModel.Insert(session, palette.Entries.Single(static e => e.Name == "Button"),
+            session.Tree.SlotIn("root", 0));
 
         Assert.NotNull(id);
         Assert.Equal("Button", session.Tree.Find(id.Value)!.Name);
@@ -124,14 +131,14 @@ public sealed class UiHierarchyFilterTests
     {
         var session = Session();
         var palette = new UiPaletteModel(session.Tree);
-        var root = session.Tree.Named("root");
 
-        var id = UiPaletteModel.Insert(session, palette.Entries.Single(static e => e.Name == "Card"), root, 3);
+        var id = UiPaletteModel.Insert(session, palette.Entries.Single(static e => e.Name == "Card"),
+            session.Tree.SlotIn("root", 3));
 
         Assert.NotNull(id);
         Assert.Equal("Instance", session.Tree.Find(id.Value)!.Name);
-        Assert.Contains("        <VisualElement name=\"box\"><Label name=\"deep\" /></VisualElement>\n"
-            + "        <Instance template=\"Card\" />\n    </VisualElement>", session.Source, StringComparison.Ordinal);
+        Assert.Matches("        <VisualElement name=\"box\"><Label name=\"deep\" /></VisualElement>\n"
+            + "        <Instance id=\"[0-9a-f-]{36}\" template=\"Card\" />\n    </VisualElement>", session.Source);
         Assert.True(session.Undo());
         Assert.Equal(Document, session.Source);
     }
@@ -142,15 +149,14 @@ public sealed class UiHierarchyFilterTests
     {
         var session = Session();
         var palette = new UiPaletteModel(session.Tree);
-        var root = session.Tree.Named("root");
         var button = palette.Entries.Single(static e => e.Name == "Button");
 
-        Assert.Null(UiPaletteModel.Insert(session, button, root, 99));
+        Assert.Null(UiPaletteModel.Insert(session, button, session.Tree.SlotIn("root", 99)));
         Assert.NotNull(session.LastError);
         Assert.Equal(Document, session.Source);
 
         session.IsReadOnly = true;
-        Assert.Null(UiPaletteModel.Insert(session, button, root, 0));
+        Assert.Null(UiPaletteModel.Insert(session, button, session.Tree.SlotIn("root", 0)));
         Assert.Equal(Document, session.Source);
         Assert.False(session.IsDirty);
     }

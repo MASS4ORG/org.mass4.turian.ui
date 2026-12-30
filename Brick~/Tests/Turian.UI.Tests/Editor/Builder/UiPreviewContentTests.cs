@@ -1,6 +1,8 @@
 namespace Turian.Tests;
 
-/// <summary>Clip-aware picking, preview-only reveal of hidden content, preview data and the unrendered markers.</summary>
+/// <summary>
+/// Clip-aware picking, preview-only reveal of hidden content, preview data and the unrendered markers.
+/// </summary>
 public sealed class UiPreviewContentTests
 {
     const string Scrolling = """
@@ -70,7 +72,9 @@ public sealed class UiPreviewContentTests
         Assert.NotEqual(tree.Named("far"), preview.HitTest(scroll.X + 5, farBounds.Rect.Y + 5));
     }
 
-    /// <summary>Nested clipping containers intersect: content is visible only where every one of them shows it.</summary>
+    /// <summary>
+    /// Nested clipping containers intersect: content is visible only where every one of them shows it.
+    /// </summary>
     [Fact]
     public void Bounds_NestedClipsIntersect()
     {
@@ -124,7 +128,9 @@ public sealed class UiPreviewContentTests
         Assert.Null(new UiElementBounds(id, rect, new Rect(10, 60, 100, 10)).Visible);
     }
 
-    /// <summary>Revealing an element in an unselected tab or a closed window draws it, without touching the source.</summary>
+    /// <summary>
+    /// Revealing an element in an unselected tab or a closed window draws it, without touching the source.
+    /// </summary>
     [Fact]
     public void Reveal_ShowsHiddenContentInThePreviewOnly()
     {
@@ -146,12 +152,21 @@ public sealed class UiPreviewContentTests
         Assert.True(preview.Reveal(tree.Named("inwin")));
         preview.Update();
         Assert.NotEmpty(preview.RectsOf(tree.Named("inwin")));
-        Assert.NotEmpty(preview.RectsOf(tree.Named("two")));
+        Assert.Empty(preview.RectsOf(tree.Named("two")));
+        Assert.False(preview.Reveal(tree.Named("inwin")));
 
         Assert.True(preview.Reveal(tree.Named("one")));
         preview.Update();
         Assert.NotEmpty(preview.RectsOf(tree.Named("one")));
+        Assert.Empty(preview.RectsOf(tree.Named("inwin")));
 
+        preview.Reveal(tree.Named("two"));
+        preview.Update();
+        Assert.True(preview.Reveal(null));
+        preview.Update();
+        Assert.NotEmpty(preview.RectsOf(tree.Named("one")));
+        Assert.Empty(preview.RectsOf(tree.Named("two")));
+        Assert.False(preview.Reveal(null));
         Assert.False(preview.Reveal(new UiNodeId(9999)));
         Assert.Equal(source, session.Source);
         Assert.False(session.IsDirty);
@@ -173,7 +188,7 @@ public sealed class UiPreviewContentTests
         Assert.DoesNotContain("not rendered", Label("one"), StringComparison.Ordinal);
         Assert.DoesNotContain("not rendered", Label("root"), StringComparison.Ordinal);
         var style = tree.Elements.Single(static e => e.Name == "Style");
-        Assert.False(UiHierarchyModel.IsUnrendered(style, preview));
+        Assert.False(UiHierarchyModel.IsUnrendered(UiOutline.Of(tree).Find(style.Id)!, preview));
 
         preview.Reveal(tree.Named("two"));
         preview.Update();
@@ -183,7 +198,7 @@ public sealed class UiPreviewContentTests
 
         session.SetSource("<UI>\n<VisualElement>\n</UI>");
         preview.Update();
-        Assert.False(UiHierarchyModel.IsUnrendered(tree.Elements.Single(static e => e.Name == "Tabs"), preview));
+        Assert.False(UiHierarchyModel.IsUnrendered(UiOutline.Of(tree).Find(tree.Tag("Tabs"))!, preview));
     }
 
     /// <summary>Rows follow the preview's renders, so a reveal updates the markers without a document change.</summary>
@@ -306,7 +321,9 @@ public sealed class UiPreviewContentTests
         Assert.Equal("{}", UiPreviewData.Seed(UiSourceTree.Parse("<UI><Label text=\"{ }\" /></UI>")));
     }
 
-    /// <summary>A path used as a value and as a parent keeps the object, and a path through a collection uses its sample item.</summary>
+    /// <summary>
+    /// A path used as a value and as a parent keeps the object, and a path through a collection uses its sample item.
+    /// </summary>
     [Fact]
     public void Seed_ResolvesConflictingPathsToObjects()
     {

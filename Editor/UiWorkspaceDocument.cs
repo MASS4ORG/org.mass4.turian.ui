@@ -120,6 +120,10 @@ public sealed partial class UiWorkspaceDocument : IWorkspaceDocument
         notice = null;
     }
 
+    /// <summary>Shows a neutral message above the canvas until it is dismissed.</summary>
+    /// <param name="message">The message.</param>
+    internal void Notify(string message) => notice = message;
+
     /// <summary>Hides the notice about an automatic reload.</summary>
     public void DismissNotice() => notice = null;
 

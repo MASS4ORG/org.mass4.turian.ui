@@ -44,6 +44,10 @@ static class BuilderTree
 
     public static UiNodeId Tag(this UiSourceTree tree, string tag) => tree.Elements.Single(e => e.Name == tag).Id;
 
+    /// <summary>A place among the children of a named element.</summary>
+    public static UiOutlineSlot SlotIn(this UiSourceTree tree, string name, int index)
+        => new(UiOutline.Of(tree).Find(tree.Named(name))!, index);
+
     public static string Result(this UiSourceTree tree, UiEdit? edit)
     {
         Assert.NotNull(edit);

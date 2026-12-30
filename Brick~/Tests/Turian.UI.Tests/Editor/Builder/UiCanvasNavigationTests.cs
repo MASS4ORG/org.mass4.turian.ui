@@ -290,9 +290,9 @@ public sealed class UiCanvasNavigationTests : IDisposable
         Assert.Equal(before.Y, after.Y, 1f);
     }
 
-    /// <summary>A wheel over a fitted canvas does nothing, since the fit has no pan.</summary>
+    /// <summary>A wheel over a fitted canvas pans it from the size it is shown at, and Fit takes it back.</summary>
     [Fact]
-    public void TheWheelDoesNothingWhileFitting()
+    public void TheWheelPansFromTheFittedView()
     {
         var (_, document, _) = project.Open("a.ui", Source);
         var panel = new UiCanvasPanel(Workspace, document.Id);
@@ -300,10 +300,18 @@ public sealed class UiCanvasNavigationTests : IDisposable
         var viewport = driver.Node("ui/canvas/viewport").Rect;
         driver.Input.MousePosition.Returns(new Vector2(viewport.X + 10, viewport.Y + 10));
 
-        Wheel(panel, -3f);
+        driver.Draw(panel);
+        var fitted = driver.Node("ui/canvas/surface").Rect;
 
-        Assert.Equal((0f, 0f), (document.Views.View.PanX, document.Views.View.PanY));
-        Assert.Equal(0f, document.Views.View.Zoom);
+        Wheel(panel, -3f);
+        driver.Draw(panel);
+
+        var panned = driver.Node("ui/canvas/surface").Rect;
+        Assert.Equal((fitted.X, fitted.Y - 150f), (panned.X, panned.Y));
+        Assert.Equal(fitted.W, panned.W, 0.5f);
+
+        driver.Click(panel, "ui/canvas/zoom/fit");
+        Assert.Equal(fitted, driver.Node("ui/canvas/surface").Rect);
     }
 
     /// <summary>A middle-button drag moves the preview with the pointer, and Ctrl+arrows nudge it by 40 pixels.</summary>

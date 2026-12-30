@@ -61,6 +61,25 @@ static class UiBuilderStyle
         }
     }
 
+    /// <summary>A square button that shows an icon of <see cref="UiWidgetIcons"/>; true on the frame it was clicked.</summary>
+    public static bool IconButton(Gui gui, string icon, string id, string tooltip, bool enabled = true, bool engaged = false)
+    {
+        using (gui.Node(Row, Row, "ui/" + id).BlockInput().AlignContent(0.5f).Enter())
+        {
+            var interactable = gui.GetInteractable();
+            var hot = enabled && interactable.OnHover();
+            if (engaged || hot)
+            {
+                gui.DrawBackgroundRect(engaged ? Theme.SurfaceActive : Theme.Hover, Theme.Scale(Theme.RadiusSmall));
+            }
+
+            gui.Icon(UiWidgetIcons.For(icon), Theme.Scale(15f),
+                !enabled ? Theme.InkFaint : hot || engaged ? Theme.Ink : Theme.InkDim);
+            gui.Tooltip(gui.CurrentNode, tooltip, maxWidth: 320);
+            return gui.Pass == Pass.Pass2Render && hot && interactable.OnClick();
+        }
+    }
+
     /// <summary>A status-colored message strip with action buttons; returns the clicked action's index, or -1.</summary>
     public static int Banner(Gui gui, StatusKind kind, string text, string id, params string[] actions)
     {

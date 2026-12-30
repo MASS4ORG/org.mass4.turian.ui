@@ -11,12 +11,18 @@ public sealed partial class UiRenderer
             return null;
         }
 
-        var reference = Attr(el, "font")
-                        ?? NonEmpty(Style(gui, el, "font-family"))
-                        ?? NonEmpty(Style(gui, el, "font"));
+        var attribute = Attr(el, "font") is not null ? "font"
+            : NonEmpty(Style(gui, el, "font-family")) is not null ? "font-family" : "font";
+        var reference = Attr(el, "font") ?? NonEmpty(Style(gui, el, attribute));
         if (reference is null)
         {
             return null;
+        }
+
+        // A sheet's value is not the element's document's to resolve.
+        if (Attr(el, attribute) is not null || el.InlineStyle.ContainsKey(attribute))
+        {
+            reference = Beside(el, attribute, reference);
         }
 
         var font = FontResolver(reference);
@@ -56,92 +62,4 @@ public sealed partial class UiRenderer
 
     /// <summary>Font size used when a field's style names none.</summary>
     const float defaultFontSize = 14f;
-
-    // ── templates & lists ────────────────────────────────────────────────────
-
-    void RenderInstance(Gui gui, UiElement host, UiInstanceRef instance)
-    {
-        if (ExpandInstance(instance) is { } expanded)
-        {
-            RegisterPaths(expanded, $"{identities[host]}/{instance.TemplateName}");
-            var outer = instanceHost;
-            var outerNavigationScope = EnterNavigationScope();
-            instanceHost = (host, expanded);
-            try
-            {
-                RenderElement(gui, expanded);
-            }
-            finally
-            {
-                instanceHost = outer;
-                navigationScope = outerNavigationScope;
-            }
-        }
-        else
-        {
-            gui.DrawText($"<missing template '{instance.TemplateName}'>", 12, GuiColor.Red);
-        }
-    }
-
-    UiElement? ExpandInstance(UiInstanceRef instance)
-    {
-        if (!document.Templates.TryGetValue(instance.TemplateName, out var template))
-        {
-            return null;
-        }
-
-        var cacheKey = instance.TemplateName + "|" +
-                       string.Join(";", instance.Parameters.OrderBy(static p => p.Key).Select(static p => $"{p.Key}={p.Value}"));
-
-        if (!expandedTemplates.TryGetValue(cacheKey, out var expanded))
-        {
-            var raw = template.RawXml;
-            foreach (var (name, value) in instance.Parameters)
-            {
-                raw = raw.Replace("$" + name, value, StringComparison.Ordinal);
-            }
-
-            expanded = UiXmlParser.ParseFragment(raw);
-            LinkOrigins(expanded, template.Root);
-            expandedTemplates[cacheKey] = expanded;
-        }
-
-        return expanded;
-    }
-
-    /// <summary>Points each expanded element at the template element in the same position, which has the line.</summary>
-    static void LinkOrigins(UiElement expanded, UiElement template)
-    {
-        expanded.Origin = template;
-        for (var i = 0; i < expanded.Children.Count && i < template.Children.Count; i++)
-        {
-            LinkOrigins(expanded.Children[i], template.Children[i]);
-        }
-    }
-
-    void RenderRepeat(Gui gui, UiElement el, UiRepeat repeat)
-    {
-        if (DataResolver?.Invoke(repeat.ItemsPath) is not IEnumerable items || items is string)
-        {
-            return;
-        }
-
-        foreach (var item in items)
-        {
-            repeatScope.Push((repeat.ItemAlias, item));
-            var outerNavigationScope = EnterNavigationScope();
-            try
-            {
-                foreach (var child in el.Children)
-                {
-                    RenderElement(gui, child);
-                }
-            }
-            finally
-            {
-                repeatScope.Pop();
-                navigationScope = outerNavigationScope;
-            }
-        }
-    }
 }

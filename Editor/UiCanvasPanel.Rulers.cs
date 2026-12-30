@@ -46,7 +46,7 @@ public sealed partial class UiCanvasPanel
         }
 
         var placed = ScreenPlaced(open, image);
-        var scale = placed.W / image.Width;
+        var scale = placed.W / open.Preview.LayoutWidth;
         for (var i = 0; i < ticks.Count; i++)
         {
             var along = ((top ? placed.X : placed.Y) + (ticks[i] * scale)) - (top ? viewport.X : viewport.Y);
@@ -54,11 +54,9 @@ public sealed partial class UiCanvasPanel
             using (gui.Node(label.W, label.H, $"ui/canvas/ruler/{(top ? "x" : "y")}/{i}").Absolute(label.X, label.Y)
                        .Enter())
             {
-                if (gui.Pass == Pass.Pass2Render)
-                {
-                    gui.DrawText(UiRulerScale.Label(ticks[i]), Theme.Text(Theme.FontSizeSmall), Theme.InkDim,
-                        centerInRect: false);
-                }
+                // Text is laid out in the build pass, so both passes must reach it.
+                gui.DrawText(UiRulerScale.Label(ticks[i]), Theme.Text(Theme.FontSizeSmall), Theme.InkDim,
+                    centerInRect: false);
             }
         }
     }
@@ -67,7 +65,7 @@ public sealed partial class UiCanvasPanel
     List<float> RulerTicks(UiWorkspaceDocument open, SKImage image, bool top)
     {
         var placed = ScreenPlaced(open, image);
-        var scale = placed.W / image.Width;
+        var scale = placed.W / open.Preview.LayoutWidth;
         if (scale <= 0f)
         {
             return [];
@@ -85,7 +83,7 @@ public sealed partial class UiCanvasPanel
         var strip = gui.CurrentNode.Rect;
         gui.DrawBackgroundRect(Theme.Chrome);
         var placed = ScreenPlaced(open, image);
-        var scale = placed.W / image.Width;
+        var scale = placed.W / open.Preview.LayoutWidth;
         var tick = Theme.Scale(TickLength);
         foreach (var value in ticks)
         {
@@ -99,11 +97,11 @@ public sealed partial class UiCanvasPanel
         var pointer = gui.Input.MousePosition;
         if (top && pointer.X >= viewport.X && pointer.X <= viewport.X + viewport.W)
         {
-            gui.DrawRectFilled(new Rect(pointer.X, strip.Y, 1, strip.H), Theme.Accent);
+            gui.DrawRectFilled(new Rect(pointer.X, strip.Y, 1, strip.H), Theme.Info);
         }
         else if (!top && pointer.Y >= viewport.Y && pointer.Y <= viewport.Y + viewport.H)
         {
-            gui.DrawRectFilled(new Rect(strip.X, pointer.Y, strip.W, 1), Theme.Accent);
+            gui.DrawRectFilled(new Rect(strip.X, pointer.Y, strip.W, 1), Theme.Info);
         }
     }
 }

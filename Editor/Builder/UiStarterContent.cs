@@ -44,25 +44,28 @@ sealed record UiStarterContent(
     /// <param name="tag">The element tag.</param>
     public static UiStarterContent For(string tag) => ByTag.GetValueOrDefault(tag, Empty);
 
-    /// <summary>Writes the element with its children as one fragment.</summary>
+    /// <summary>Writes the element with its children as one fragment in the style of a document.</summary>
     /// <param name="tag">The element tag.</param>
-    /// <param name="id">The value of its <c>id</c>.</param>
-    /// <param name="indent">One indentation step of the document.</param>
-    /// <param name="newLine">The line break of the document.</param>
-    public string ToXml(string tag, string id, string indent, string newLine)
+    /// <param name="tree">The document it is written for.</param>
+    public string ToXml(string tag, UiSourceTree tree)
     {
         var xml = new StringBuilder("<").Append(tag);
-        foreach (var (name, value) in Attributes.Prepend(("id", id)))
+        foreach (var (name, value) in Attributes.Prepend(("id", Guid.NewGuid().ToString("D"))))
         {
             Write(xml, name, value);
         }
 
-        xml.Append('>').Append(newLine);
+        if (Children.Count == 0)
+        {
+            return xml.Append(tree.SelfCloseSuffix()).ToString();
+        }
+
+        xml.Append('>').Append(tree.NewLine);
         foreach (var (child, name, value) in Children)
         {
-            xml.Append(indent).Append('<').Append(child);
+            xml.Append(tree.IndentUnit).Append('<').Append(child);
             Write(xml, name, value);
-            xml.Append(" />").Append(newLine);
+            xml.Append(" />").Append(tree.NewLine);
         }
 
         return xml.Append("</").Append(tag).Append('>').ToString();

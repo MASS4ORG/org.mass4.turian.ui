@@ -14,7 +14,7 @@ public sealed partial class UiCanvasPanel
     MouseButton panButton;
     Vector2 panAnchor;
 
-    // The wheel pans, Ctrl+wheel zooms about the pointer, and a middle or Space+left drag pans the preview.
+    // The wheel pans, Ctrl+wheel zooms about the pointer, and a middle, Space+left or Hand tool drag pans the preview.
     void Navigate(Gui gui, UiWorkspaceDocument open, SKImage image)
     {
         var input = gui.Input;
@@ -34,7 +34,8 @@ public sealed partial class UiCanvasPanel
             }
         }
         else if (hot && (input.IsMouseButtonPressed(MouseButton.Middle)
-                         || (SpaceHeld(input) && input.IsMouseButtonPressed(MouseButton.Left))))
+                         || ((Tool == UiCanvasTool.Hand || SpaceHeld(input))
+                             && input.IsMouseButtonPressed(MouseButton.Left))))
         {
             consumed = true;
             panning = true;
@@ -44,6 +45,11 @@ public sealed partial class UiCanvasPanel
         else if (hot && input.IsMouseButtonPressed(MouseButton.Left) && GrabGuide(open, image, pointer))
         {
             consumed = true;
+        }
+
+        if (panning || (hot && (Tool == UiCanvasTool.Hand || SpaceHeld(input))))
+        {
+            gui.RequestCursor(PointerCursor.Hand);
         }
 
         var wheel = input.MouseWheelDelta;
@@ -59,7 +65,7 @@ public sealed partial class UiCanvasPanel
             }
         }
 
-        if (focused && !DataOpen)
+        if (focused && !DataOpen && editing is null)
         {
             Keys(input, open, image);
         }
@@ -85,6 +91,14 @@ public sealed partial class UiCanvasPanel
         {
             ZoomBy(open, image, center, 1f / Scale(open, image));
         }
+        else if (Press(input, [KeyboardKey.V], shift: false))
+        {
+            Tool = UiCanvasTool.Select;
+        }
+        else if (Press(input, [KeyboardKey.H], shift: false))
+        {
+            Tool = UiCanvasTool.Hand;
+        }
 
         if (Press(input, [KeyboardKey.Left], ctrl: true))
         {
@@ -106,16 +120,23 @@ public sealed partial class UiCanvasPanel
             PanBy(open, image, new Vector2(0, NudgeStep));
         }
 
+        KeyNudge(input, open);
         KeyGuides(input, open);
     }
 
-    // Moves the preview by a screen offset. A fixed zoom keeps the preview partly visible; fit ignores pan.
+    // Moves the preview by a screen offset, which keeps it partly visible. Panning a fitted preview fixes the zoom at
+    // the scale it has, since a fitted preview has only one place.
     void PanBy(UiWorkspaceDocument open, SKImage image, Vector2 delta)
     {
         var view = open.Views.View;
-        if (view.Zoom <= 0f || Math.Abs(delta.X) + Math.Abs(delta.Y) < 0.01f)
+        if (Math.Abs(delta.X) + Math.Abs(delta.Y) < 0.01f)
         {
             return;
+        }
+
+        if (view.Zoom <= 0f)
+        {
+            open.Views.SetZoom(Scale(open, image));
         }
 
         var size = new Vector2(image.Width, image.Height) * view.Zoom;
@@ -133,6 +154,27 @@ public sealed partial class UiCanvasPanel
             placed, anchor, zoom);
         open.Views.SetZoom(zoom);
         open.Views.SetPan(pan.X, pan.Y);
+    }
+
+    void ZoomCenter(UiWorkspaceDocument open, float factor)
+    {
+        if (open.Preview.Image is { } image)
+        {
+            ZoomBy(open, image, new Vector2(viewport.W / 2f, viewport.H / 2f), factor);
+        }
+    }
+
+    // A step of the zoom list: fit, or a fixed scale about the viewport's center.
+    void ZoomTo(UiWorkspaceDocument open, float zoom)
+    {
+        if (zoom <= FitZoom || open.Preview.Image is not { } image)
+        {
+            open.Views.SetZoom(FitZoom);
+        }
+        else
+        {
+            ZoomCenter(open, zoom / Scale(open, image));
+        }
     }
 
     // Screen pixels per preview pixel at the current zoom, which is the fit scale while fitting.

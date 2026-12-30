@@ -6,8 +6,14 @@ namespace Turian.Editor.UI;
 /// <param name="Name">The widget tag, or the template name.</param>
 /// <param name="Category">The widget category, or the templates group.</param>
 /// <param name="Description">What the widget is for; empty for templates.</param>
-/// <param name="InstanceXml">The source of a template instance, or null for a widget.</param>
-public sealed record UiPaletteEntry(string Name, string Category, string Description, string? InstanceXml = null);
+/// <param name="InstanceXml">The source of a template instance or slot, or null for a widget.</param>
+/// <param name="Source">The reference to the other document that declares the template, or null.</param>
+public sealed record UiPaletteEntry(string Name, string Category, string Description, string? InstanceXml = null,
+    string? Source = null)
+{
+    /// <summary>The name of the entry's icon in <see cref="UiWidgetIcons"/>.</summary>
+    public string IconName => InstanceXml is null || Name == "Slot" ? Name : UiWidgetIcons.Instance;
+}
 
 /// <summary>
 /// The widgets and templates a builder can insert, grouped as the add-child menu groups widgets, and filtered by text.
@@ -15,10 +21,12 @@ public sealed record UiPaletteEntry(string Name, string Category, string Descrip
 public sealed class UiPaletteModel
 {
     const string TemplatesCategory = "Templates";
+    const string SharedCategory = "Project Templates";
 
-    /// <summary>Builds the entries from the discovered widgets and the templates declared at the root.</summary>
-    /// <param name="tree">The document's source tree.</param>
-    public UiPaletteModel(UiSourceTree tree)
+    /// <summary>Builds the entries from the discovered widgets and the templates.</summary>
+    /// <param name="tree">The document's source tree, whose root declares templates of its own.</param>
+    /// <param name="shared">The templates of the project's other documents.</param>
+    public UiPaletteModel(UiSourceTree tree, IEnumerable<UiSharedTemplate>? shared = null)
     {
         ArgumentNullException.ThrowIfNull(tree);
         var entries = new List<UiPaletteEntry>();
@@ -36,10 +44,22 @@ public sealed class UiPaletteModel
             {
                 if (template.Attribute("name")?.Value is { Length: > 0 } name)
                 {
-                    var instance = "<Instance template=\"" + UiXmlText.EscapeAttribute(name, '"') + "\" />";
-                    entries.Add(new UiPaletteEntry(name, TemplatesCategory, string.Empty, instance));
+                    entries.Add(new UiPaletteEntry(name, TemplatesCategory, string.Empty, InstanceOf(name)));
                 }
             }
+
+            if (root.Elements.Any(static e => e.LocalName == "Template"))
+            {
+                entries.Add(new UiPaletteEntry("Slot", TemplatesCategory,
+                    "Inside a template, the place where an instance puts content of its own", "<Slot />"));
+            }
+        }
+
+        foreach (var template in shared ?? [])
+        {
+            var source = $"asset://{template.DocumentId:D}";
+            entries.Add(new UiPaletteEntry(template.Name, SharedCategory, "Template of " + template.Title,
+                InstanceOf(template.Name, source), source));
         }
 
         Entries = entries;
@@ -48,7 +68,14 @@ public sealed class UiPaletteModel
     /// <summary>Every entry: widgets by category, then the templates.</summary>
     public IReadOnlyList<UiPaletteEntry> Entries { get; }
 
-    /// <summary>Entries whose name, description or category contains the text, ignoring case; empty text returns all.</summary>
+    // The id, which inserting replaces with a fresh one, lets a variant of the document reach the instance.
+    static string InstanceOf(string template, string? source = null) =>
+        $"<Instance id=\"{Guid.Empty:D}\"{(source is null ? string.Empty : $" src=\"{source}\"")}"
+        + $" template=\"{UiXmlText.EscapeAttribute(template, '"')}\" />";
+
+    /// <summary>
+    /// Entries whose name, description or category contains the text, ignoring case; empty text returns all.
+    /// </summary>
     /// <param name="text">The search text.</param>
     public IReadOnlyList<UiPaletteEntry> Filter(string text)
     {
@@ -64,18 +91,18 @@ public sealed class UiPaletteModel
             || entry.Category.Contains(needle, StringComparison.OrdinalIgnoreCase))];
     }
 
-    /// <summary>Inserts a widget with its starter content, or a template instance, at an index as one undo step.</summary>
+    /// <summary>
+    /// Inserts a widget with its starter content, or a template instance, as one undo step and selects it.
+    /// </summary>
     /// <param name="session">The document.</param>
     /// <param name="entry">The entry to insert.</param>
-    /// <param name="parent">The element to insert into.</param>
-    /// <param name="index">The position among the parent's children.</param>
+    /// <param name="slot">Where it goes.</param>
     /// <returns>The new element, or null when it was refused.</returns>
-    public static UiNodeId? Insert(UiBuilderSession session, UiPaletteEntry entry, UiNodeId parent, int index)
+    public static UiNodeId? Insert(UiBuilderSession session, UiPaletteEntry entry, UiOutlineSlot slot)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(entry);
-        return entry.InstanceXml is { } xml
-            ? session.InsertFragment(parent, index, xml)
-            : UiHierarchyModel.AddChild(session, parent, entry.Name, index);
+        var xml = entry.InstanceXml ?? UiStarterContent.For(entry.Name).ToXml(entry.Name, session.Tree);
+        return session.InsertAt(slot, xml, "Insert " + entry.Name) is [var added, ..] ? added : null;
     }
 }

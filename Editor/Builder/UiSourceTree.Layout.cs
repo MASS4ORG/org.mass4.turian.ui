@@ -85,7 +85,8 @@ public sealed partial class UiSourceTree
         return Source.Contains("\n\t", StringComparison.Ordinal) ? "\t" : "    ";
     }
 
-    string SelfCloseSuffix()
+    /// <summary>How the document ends a self-closing tag, with or without a space.</summary>
+    internal string SelfCloseSuffix()
     {
         var first = Elements.FirstOrDefault(static e => e.IsSelfClosing);
         return first is not null && first.StartTag.Length > 2 && !UiXmlText.IsSpace(Source[first.StartTag.End - 3])

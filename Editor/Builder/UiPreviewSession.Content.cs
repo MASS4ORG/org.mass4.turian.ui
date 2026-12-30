@@ -4,14 +4,16 @@ namespace Turian.Editor.UI;
 
 public sealed partial class UiPreviewSession
 {
-    /// <summary>The elements that hide their content until they are open, which a reveal opens in the preview.</summary>
+    /// <summary>
+    /// The elements that hide their content until they are open, which a reveal opens in the preview.
+    /// </summary>
     static readonly HashSet<string> openableTags = new(StringComparer.Ordinal)
     {
         "Window", "Popup", "ModalPopup", "Dialog", "Flyout", "ContextMenu", "Menu", "Toast",
     };
 
-    readonly Dictionary<UiNodeId, int> shownTabs = [];
-    readonly HashSet<UiNodeId> openedWindows = [];
+    Dictionary<UiNodeId, int> shownTabs = [];
+    HashSet<UiNodeId> openedWindows = [];
     string dataJson = string.Empty;
     int revision;
     int renderedRevision;
@@ -57,49 +59,56 @@ public sealed partial class UiPreviewSession
 
     /// <summary>
     /// Shows the content around an element the document does not draw right now, in the preview only: the owning
-    /// <c>Tab</c> becomes the shown page of its <c>Tabs</c>, and a closed <c>Window</c>, <c>Popup</c>, <c>ModalPopup</c>,
-    /// <c>Dialog</c>, <c>Flyout</c>, <c>ContextMenu</c>, <c>Menu</c> of a menu bar or <c>Toast</c> opens. The source is never
-    /// touched, and the choices last until the preview is disposed.
+    /// <c>Tab</c> becomes the shown page of its <c>Tabs</c>, and a closed <c>Window</c>, <c>Popup</c>,
+    /// <c>ModalPopup</c>,
+    /// <c>Dialog</c>, <c>Flyout</c>, <c>ContextMenu</c>, <c>Menu</c> of a menu bar or <c>Toast</c> opens. The source is
+    /// never
+    /// touched. Only one element is revealed at a time: whatever an earlier call opened for another element closes.
     /// </summary>
-    /// <param name="id">The element to show.</param>
-    /// <returns>True when something was revealed and the next <see cref="Update"/> renders again.</returns>
-    public bool Reveal(UiNodeId id)
+    /// <param name="id">The element to show, or null to put everything back as the document has it.</param>
+    /// <returns>True when the shown content changed and the next <see cref="Update"/> renders again.</returns>
+    public bool Reveal(UiNodeId? id)
     {
-        if (session.Tree.Find(id) is not { } element || RectsOf(id).Count > 0)
+        var pages = new Dictionary<UiNodeId, int>();
+        var windows = new HashSet<UiNodeId>();
+        var untouched = shownTabs.Count == 0 && openedWindows.Count == 0;
+        if (id is { } shown && !(untouched && RectsOf(shown).Count > 0) && Current(shown) is { } element)
+        {
+            // An element that is visible on its own, such as the title of a closed menu, needs no opening itself.
+            if (openableTags.Contains(element.Tag) && (openedWindows.Contains(shown) || RectsOf(shown).Count == 0))
+            {
+                windows.Add(shown);
+            }
+
+            for (var current = element; current is not null; current = current.Parent)
+            {
+                if (current.Id != shown && openableTags.Contains(current.Tag))
+                {
+                    windows.Add(current.Id);
+                }
+
+                if (current is { Tag: "Tab", Parent: { Tag: "Tabs" } tabs })
+                {
+                    pages[tabs.Id] = tabs.Children.Where(static e => e.Tag == "Tab").ToList().IndexOf(current);
+                }
+            }
+        }
+
+        if (windows.SetEquals(openedWindows) && pages.Count == shownTabs.Count && !pages.Except(shownTabs).Any())
         {
             return false;
         }
 
-        var changed = false;
-        for (UiSourceNode? node = element; node is UiSourceElement current; node = node.Parent)
-        {
-            changed |= OpenOverlay(current) | ShowTab(current);
-        }
-
-        if (changed)
-        {
-            revision++;
-        }
-
-        return changed;
+        openedWindows = windows;
+        shownTabs = pages;
+        revision++;
+        return true;
     }
 
-    /// <summary>Opens the element when it is one that hides its content until open; returns whether that changed.</summary>
-    bool OpenOverlay(UiSourceElement element) => openableTags.Contains(element.LocalName) && openedWindows.Add(element.Id);
-
-    /// <summary>Shows the page of the <c>Tabs</c> that owns a <c>Tab</c>; returns whether that changed the page.</summary>
-    bool ShowTab(UiSourceElement element)
-    {
-        if (element is not { LocalName: "Tab", Parent: UiSourceElement { LocalName: "Tabs" } tabs })
-        {
-            return false;
-        }
-
-        var page = tabs.Elements.Where(static e => e.LocalName == "Tab").ToList().IndexOf(element);
-        var changed = !shownTabs.TryGetValue(tabs.Id, out var shown) || shown != page;
-        shownTabs[tabs.Id] = page;
-        return changed;
-    }
+    // The outline lags behind an edit until the next render, which matters only for elements of the source.
+    UiOutlineNode? Current(UiNodeId id) =>
+        (UiInheritedElement.Owns(id) || ReferenceEquals(outlineTree, session.Tree) ? Outline : UiOutline.Of(session.Tree))
+        .Find(id);
 
     void AddDataDiagnostic()
     {
@@ -118,6 +127,11 @@ public sealed partial class UiPreviewSession
 
         UiNodeId? Source(UiElement element)
         {
+            if (ReferenceEquals(outlineTree, renderedTree) && outline?.IdOf(element) is { } known)
+            {
+                return known;
+            }
+
             var origin = element.SourceElement;
             return index.TryGetValue((origin.Line, origin.Column), out var source) ? source.Id : null;
         }

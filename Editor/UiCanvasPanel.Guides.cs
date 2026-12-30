@@ -62,7 +62,7 @@ public sealed partial class UiCanvasPanel
         var bestDistance = GuideGrab;
         for (var i = 0; i < guides.Count; i++)
         {
-            var distance = Math.Abs(Along(guides[i].Axis, pointer) - ScreenOf(guides[i], placed, image.Width));
+            var distance = Math.Abs(Along(guides[i].Axis, pointer) - ScreenOf(guides[i], placed, open.Preview.LayoutWidth));
             if (distance <= bestDistance)
             {
                 best = i;
@@ -142,8 +142,8 @@ public sealed partial class UiCanvasPanel
     // The snapped position, in preview pixels, of a pointer along a guide's axis.
     float Snapped(UiWorkspaceDocument open, SKImage image, UiGuideAxis axis, Vector2 pointer, Rect placed)
     {
-        var preview = UiCanvasGeometry.ToPreviewUnclamped(placed, image.Width, pointer);
-        var threshold = SnapDistance / (placed.W / image.Width);
+        var preview = UiCanvasGeometry.ToPreviewUnclamped(placed, open.Preview.LayoutWidth, pointer);
+        var threshold = SnapDistance / (placed.W / open.Preview.LayoutWidth);
         return UiGuideSnap.Snap(Along(axis, preview), Edges(open, axis), threshold);
     }
 
@@ -151,7 +151,7 @@ public sealed partial class UiCanvasPanel
     static List<float> Edges(UiWorkspaceDocument open, UiGuideAxis axis)
     {
         var edges = new List<float>();
-        foreach (var element in open.Session.Tree.Elements)
+        foreach (var element in open.Outline.Nodes)
         {
             foreach (var rect in open.Preview.RectsOf(element.Id))
             {

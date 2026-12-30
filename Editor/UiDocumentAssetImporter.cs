@@ -5,12 +5,14 @@ namespace Turian.Editor.UI;
 /// <summary>
 /// Importer for <c>.ui</c> documents. Parses and validates the XML at import time — a malformed
 /// document fails the import rather than the frame — bakes the normalised <see cref="UiDocument"/>
-/// JSON as <c>primary.amui</c>, and binds every stylesheet, texture and font the document
+/// JSON as <c>primary.amui</c>, and binds every stylesheet, texture, font and document the document
 /// references to that file's own asset id so the dependency graph, reimport hashing and
 /// <c>.oap</c> packing all see them.
 /// </summary>
 public sealed class UiDocumentAssetImporter : IAssetImporter
 {
+    static readonly string[] FileTypes = [".png", ".jpg", ".jpeg", ".tga", ".bmp", ".ktx2", ".ttf", ".otf"];
+
     /// <summary>Baked-artifact extension: normalised <see cref="UiDocument"/> JSON.</summary>
     public const string ArtifactExtension = ".amui";
 
@@ -22,7 +24,7 @@ public sealed class UiDocumentAssetImporter : IAssetImporter
     ];
 
     /// <inheritdoc/>
-    public int Version => 4;
+    public int Version => 6;
 
     /// <inheritdoc/>
     public bool IsValid(string filePath) =>
@@ -68,7 +70,7 @@ public sealed class UiDocumentAssetImporter : IAssetImporter
     }
 
     /// <summary>
-    /// Registers every file the document references — stylesheets, button/icon textures, fonts —
+    /// Registers every file the document references — stylesheets, button/icon textures, fonts, documents —
     /// as its own asset so it is imported once and stays swappable. Yields no child assets: the
     /// referenced files are real files with their own metadata, not payload embedded in the <c>.ui</c>.
     /// </summary>
@@ -97,9 +99,10 @@ public sealed class UiDocumentAssetImporter : IAssetImporter
             Ensure(context, UiAssetPaths.Resolve(src, baseDir, projectRoot, documentFirst: true));
         }
 
-        foreach (var reference in CollectAttributeReferences(document).Where(UiAssetPaths.LooksLikeFile))
+        foreach (var (reference, isDocument) in CollectReferences(document)
+                     .Where(static r => UiAssetPaths.LooksLikeFile(r.Reference)).Distinct())
         {
-            Ensure(context, UiAssetPaths.Resolve(reference, baseDir, projectRoot, documentFirst: false));
+            Ensure(context, UiAssetPaths.Resolve(reference, baseDir, projectRoot, documentFirst: isDocument));
         }
     }
 
@@ -111,15 +114,72 @@ public sealed class UiDocumentAssetImporter : IAssetImporter
         }
     }
 
-    static IEnumerable<string> CollectAttributeReferences(UiDocument document)
+    // The tree, the template bodies and defaults, and everything a variant or an instance changes and adds.
+    static IEnumerable<(string Reference, bool IsDocument)> CollectReferences(UiDocument document)
     {
-        foreach (var element in document.Elements())
+        if (document.Base is { } variantBase)
+        {
+            yield return (variantBase.Trim(), true);
+        }
+
+        var pending = new Stack<UiElement>(document.Templates.Values.Select(static t => t.Root).Prepend(document.Root));
+        var values = new List<(IReadOnlyDictionary<string, string> Attributes, bool IsInstance)>();
+        var passed = document.Templates.Values.SelectMany(static t => t.Defaults.Values).ToList();
+        AddChanges(document.Changes);
+        while (pending.TryPop(out var element))
+        {
+            foreach (var child in element.Children)
+            {
+                pending.Push(child);
+            }
+
+            values.Add((element.Attributes, element.Instance is not null));
+            values.Add((element.InlineStyle, false));
+            if (element.Instance is { } instance)
+            {
+                passed.AddRange(instance.Parameters.Values);
+                AddChanges(instance.Changes);
+            }
+        }
+
+        foreach (var (attributes, isInstance) in values)
         {
             foreach (var attribute in PathAttributes)
             {
-                if (element.Attributes.TryGetValue(attribute, out var value) && !string.IsNullOrWhiteSpace(value))
+                if (attributes.TryGetValue(attribute, out var value) && UiValue.Url(value) is { } path)
                 {
-                    yield return value.Trim();
+                    yield return (path, attribute == "src"
+                        && (isInstance || path.EndsWith(".ui", StringComparison.OrdinalIgnoreCase)));
+                }
+
+                // A change keeps its style as one text.
+                if (attributes.TryGetValue("style", out var style)
+                    && UiValue.Url(UiSourceTree.StyleValue(style, attribute)) is { } styled)
+                {
+                    yield return (styled, false);
+                }
+            }
+        }
+
+        // A parameter may carry a path under any name; only one with a known file type is taken for it.
+        foreach (var path in passed.Select(static v => v.Trim()).Where(static v =>
+                     FileTypes.Contains(Path.GetExtension(v), StringComparer.OrdinalIgnoreCase)))
+        {
+            yield return (path, false);
+        }
+
+        void AddChanges(IEnumerable<UiChange>? changes)
+        {
+            foreach (var change in changes ?? [])
+            {
+                if (change.Attributes is { } attributes)
+                {
+                    values.Add((attributes, false));
+                }
+
+                foreach (var element in change.Elements ?? [])
+                {
+                    pending.Push(element);
                 }
             }
         }

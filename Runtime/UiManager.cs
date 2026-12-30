@@ -24,7 +24,7 @@ public sealed partial class UiManager : IUiPresenter
         {
             isPlaying = value;
             if (value) { return; }
-            overlayRuntime?.Navigation.ReleaseTextFocus();
+            canvases?.ReleaseTextFocus();
             foreach (var panel in worldPanels.Values) { panel.Runtime.Navigation.ReleaseTextFocus(); }
         }
     }
@@ -32,7 +32,7 @@ public sealed partial class UiManager : IUiPresenter
     readonly List<UiDocumentComponent> found = [];
     readonly Dictionary<Guid, CachedRenderer> renderers = [];
     readonly Dictionary<Guid, WorldPanel> worldPanels = [];
-    UiRuntime? overlayRuntime;
+    UiCanvasSet? canvases;
     bool disposed;
 
     sealed record WorldPanel(UiRuntime Runtime, WorldPanelInputHandler Input, WeakReference<UiDocumentComponent> Panel);
@@ -40,7 +40,8 @@ public sealed partial class UiManager : IUiPresenter
     /// <summary>Creates the manager on the shared Vulkan context.</summary>
     /// <param name="vulkan">The context UI textures are created on.</param>
     /// <param name="inputSource">Input source, or <c>null</c> for neutral input.</param>
-    /// <param name="services">The game's services, or <c>null</c> to show authored text and answer no pointer test.</param>
+    /// <param name="services">The game's services, or <c>null</c> to show authored text and answer no pointer
+    /// test.</param>
     public UiManager(Vulkan vulkan, IInputSource? inputSource = null, IServiceProvider? services = null)
     {
         ArgumentNullException.ThrowIfNull(vulkan);
@@ -101,76 +102,93 @@ public sealed partial class UiManager : IUiPresenter
             .ToArray();
 
         DiagnoseChange("panels", $"{found.Count} found, {panels.Length} eligible");
-        if (panels.Length == 0)
+        var layers = new List<UiLayer>(panels.Length);
+        foreach (var panel in panels)
         {
-            overlayRuntime?.Navigation.ReleaseTextFocus();
-            ClearHits();
-            return null;
-        }
-
-        var builders = panels
-            .Select(panel =>
+            if (ResolveBuild(panel, deltaTime, out var renderer, screenSpace: true) is { } build)
             {
-                var build = ResolveBuild(panel, deltaTime, out var renderer, screenSpace: true);
-                return (panel.Id, Build: build, Renderer: renderer, Panel: panel);
-            })
-            .Where(layer => layer.Build is not null)
-            .Select(layer => (layer.Id, Build: layer.Build!, layer.Renderer, layer.Panel))
-            .ToList();
+                layers.Add(new UiLayer(panel.Id, build, renderer, panel));
+            }
+        }
 
-        if (builders.Count == 0)
+        if (layers.Count == 0)
         {
-            overlayRuntime?.Navigation.ReleaseTextFocus();
+            canvases?.ReleaseTextFocus();
             ClearHits();
             return null;
         }
 
-        var first = panels[0];
-        var scale = UiScale.Resolve(
-            framebufferWidth, framebufferHeight,
-            first.ScaleMode, first.ReferenceResolution.X, first.ReferenceResolution.Y);
+        canvases ??= new UiCanvasSet(vulkan, inputSource);
+        var groups = canvases.Arrange(layers);
+        foreach (var group in groups)
+        {
+            var first = group.Layers[0].Panel;
+            group.Scale = UiScale.Resolve(
+                framebufferWidth, framebufferHeight,
+                first.ScaleMode, first.ReferenceResolution.X, first.ReferenceResolution.Y,
+                first.ScreenMatchMode, first.MatchWidthOrHeight);
+            group.Canvas.Navigation.Load(ResolveNavigationActions(group.Layers[^1].Panel));
+        }
 
-        DiagnoseChange("size", $"fb {framebufferWidth}x{framebufferHeight}, mode {first.ScaleMode}, " +
-                               $"ref {first.ReferenceResolution.X}x{first.ReferenceResolution.Y} -> " +
-                               $"raster {scale.PixelWidth}x{scale.PixelHeight} canvasScale {scale.CanvasScale:0.###}");
-
-        overlayRuntime ??= new UiRuntime(vulkan, scale.PixelWidth, scale.PixelHeight, inputSource: inputSource);
-        overlayRuntime.Interactive = IsPlaying;
-        overlayRuntime.Navigation.Load(ResolveNavigationActions(panels[^1]));
+        DiagnoseChange("size", $"fb {framebufferWidth}x{framebufferHeight}, canvas scales " +
+                               string.Join(", ", groups.Select(group => $"{group.Scale.CanvasScale:0.###}")));
         PrepareOutlines();
 
-        var texture = overlayRuntime.Render(
-            gui =>
+        // Hit bounds stay in the canvas's units with one canvas; several share only the framebuffer's pixels.
+        var single = groups.Count == 1;
+        var hitScale = single ? groups[0].Scale : new UiScale(framebufferWidth, framebufferHeight, 1f);
+        var recorded = 0;
+        var texture = canvases.Render(framebufferWidth, framebufferHeight, deltaTime, IsPlaying,
+            (gui, group) =>
             {
-                var size = new Vector2(scale.PixelWidth, scale.PixelHeight) / scale.CanvasScale;
-                var owner = builders.Count > 1 && gui.Pass == Pass.Pass2Render && !gui.IsPointerOverBlocker
-                    ? PointerOwner(builders, gui)
-                    : -1;
-                var captured = gui.PointerCapture is not null;
-                try
-                {
-                    for (var i = 0; i < builders.Count; i++)
-                    {
-                        overlayRuntime.Navigation.PointerOccluded = owner >= 0 && (i < owner || captured && i != owner);
-                        var area = LayerArea(builders[i].Panel, size);
-                        DrawLayer(gui, builders[i].Id, builders[i].Build, area.Size, i, area.Origin);
-                    }
-                }
-                finally
-                {
-                    overlayRuntime.Navigation.PointerOccluded = false;
-                }
-
-                DrawOutlines(gui, scale, builders.Count);
+                DrawLayers(gui, group);
+                if (single) { DrawOutlines(gui, hitScale, group.Layers.Count); }
             },
-            scale.PixelWidth, scale.PixelHeight, deltaTime, scale.CanvasScale);
-        PublishHits(scale);
-        PublishPointerAreas(overlayRuntime.Gui, builders);
+            group =>
+            {
+                if (!single) { ScaleHits(recorded, group.Scale.CanvasScale); }
+                recorded = recording.Count;
+            },
+            !single && outlineCount > 0 ? gui => DrawOutlines(gui, hitScale, 0) : null);
+        PublishHits(hitScale);
+        PublishPointerAreas(groups);
         return texture;
     }
 
-    static int PointerOwner(
-        List<(Guid Id, Action<Gui> Build, UiRenderer? Renderer, UiDocumentComponent Panel)> layers, Gui gui)
+    void ScaleHits(int from, float scale)
+    {
+        for (var i = from; i < recording.Count; i++)
+        {
+            var r = recording[i].Visible;
+            recording[i] = recording[i] with { Visible = new Rect(r.X * scale, r.Y * scale, r.W * scale, r.H * scale) };
+        }
+    }
+
+    static void DrawLayers(Gui gui, UiCanvasGroup group)
+    {
+        var layers = group.Layers;
+        var navigation = group.Canvas.Navigation;
+        var size = new Vector2(group.Scale.PixelWidth, group.Scale.PixelHeight) / group.Scale.CanvasScale;
+        var owner = layers.Count > 1 && gui.Pass == Pass.Pass2Render && !gui.IsPointerOverBlocker
+            ? PointerOwner(layers, gui)
+            : -1;
+        var captured = gui.PointerCapture is not null;
+        try
+        {
+            for (var i = 0; i < layers.Count; i++)
+            {
+                navigation.PointerOccluded = owner >= 0 && (i < owner || captured && i != owner);
+                var area = LayerArea(layers[i].Panel, size);
+                DrawLayer(gui, layers[i].Id, layers[i].Build, area.Size, i, area.Origin);
+            }
+        }
+        finally
+        {
+            navigation.PointerOccluded = false;
+        }
+    }
+
+    static int PointerOwner(List<UiLayer> layers, Gui gui)
     {
         if (gui.PointerCapture is { } captured)
         {
@@ -199,7 +217,7 @@ public sealed partial class UiManager : IUiPresenter
     static bool ContainsId(LayoutNode node, string id) => node.Id == id
         || node.ChildNodes.Any(child => ContainsId(child, id));
 
-    static bool Contains(LayoutNode node, Vector2 pointer)
+    internal static bool Contains(LayoutNode node, Vector2 pointer)
     {
         if (node.Rect.W <= 0f || node.Rect.H <= 0f || !node.Rect.Contains(node.ScreenToLocal(pointer)))
         {
@@ -334,7 +352,9 @@ public sealed partial class UiManager : IUiPresenter
     static bool IsActive(UiDocumentComponent panel) =>
         panel is { IsActive: true, IsAttached: true, Node.IsActive: true };
 
-    /// <summary>The panel's code-built UI, or its document's renderer after ticking the document's controller.</summary>
+    /// <summary>
+    /// The panel's code-built UI, or its document's renderer after ticking the document's controller.
+    /// </summary>
     Action<Gui>? ResolveBuild(UiDocumentComponent panel, float deltaTime, out UiRenderer? renderer,
         bool screenSpace = false)
     {
@@ -452,6 +472,7 @@ public sealed partial class UiManager : IUiPresenter
             : renderers[panel.Id] = CreateDocumentRenderer(panel, db, document, docAsset, key, cached);
     }
 
+    // A reimport of any document, referenced ones included, changes the key through the hot reload revision.
     // Whether a cached renderer still draws this panel's document as it is.
     static bool IsCurrent(CachedRenderer cached, UiDocumentComponent panel, string key) =>
         ReferenceEquals(cached.Panel, panel) && cached.DocumentId == panel.Document.AssetId && cached.BuildKey == key;
@@ -479,10 +500,12 @@ public sealed partial class UiManager : IUiPresenter
     CachedRenderer CreateDocumentRenderer(UiDocumentComponent panel, AssetDatabase db,
         UiDocument document, UiDocumentAsset docAsset, string key, CachedRenderer? previous)
     {
-        var renderer = NewRenderer(db, document);
+        var renderer = NewRenderer(db, document, docAsset.Id);
         CarryState(previous, panel, renderer);
 
-        var controller = ReuseController(previous, panel, document) ?? CreateController(document.ControllerType);
+        // A variant takes its controller from its base.
+        var composed = renderer.Composition.Document;
+        var controller = ReuseController(previous, panel, composed) ?? CreateController(composed.ControllerType);
         if (controller is not null)
         {
             renderer.Bind(controller: controller);
@@ -491,7 +514,7 @@ public sealed partial class UiManager : IUiPresenter
         renderer.BindDataAssets(panel.DataAssets);
         renderer.BindButtons(panel.Node?.Components.OfType<ButtonComponent>() ?? []);
         var built = new CachedRenderer(panel, panel.Document.AssetId, key, renderer,
-            DocumentSheetsOf(db, document, docAsset.Id), controller, null, SinkFor(panel));
+            DocumentSheetsOf(db, renderer.Composition, docAsset.Id), controller, null, SinkFor(panel));
         SyncStyleSheets(built, db);
         return built;
     }
@@ -583,7 +606,7 @@ public sealed partial class UiManager : IUiPresenter
 
         disposed = true;
         ReleasePointerService();
-        overlayRuntime?.Dispose();
+        canvases?.Dispose();
         foreach (var wp in worldPanels.Values)
         {
             wp.Runtime.Dispose();

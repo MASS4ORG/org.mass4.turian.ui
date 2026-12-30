@@ -3,7 +3,9 @@ using System.Numerics;
 
 namespace Turian.Editor.UI;
 
-/// <summary>The live preview of one UI document, which picks elements, pans and zooms, and shows rulers and guides.</summary>
+/// <summary>
+/// The live preview of one UI document, which picks elements, pans and zooms, and shows rulers and guides.
+/// </summary>
 /// <param name="workspace">The open tabs.</param>
 /// <param name="documentId">The id of the panel's document.</param>
 public sealed partial class UiCanvasPanel(AssetWorkspace workspace, string documentId)
@@ -16,6 +18,10 @@ public sealed partial class UiCanvasPanel(AssetWorkspace workspace, string docum
     Rect viewport;
     UiNodeId? hovered;
     bool focused;
+
+    // Where and on what the last press landed: only a second press there makes a double-click.
+    UiNodeId? pressedElement;
+    Vector2 pressedAt;
 
     // Set while a navigation or guide gesture owns this frame's pointer, so the press does not also pick.
     bool consumed;
@@ -32,6 +38,8 @@ public sealed partial class UiCanvasPanel(AssetWorkspace workspace, string docum
         {
             Banners(gui, tab, open);
             Diagnostics(gui, open);
+            Breadcrumbs(gui, open);
+            Toolbar(gui, open);
             Canvas(gui, open);
         }
     }
@@ -40,48 +48,59 @@ public sealed partial class UiCanvasPanel(AssetWorkspace workspace, string docum
     {
         using (gui.Node(-1, -1, "ui/canvas").Expand().Direction(Axis.Vertical).Gap(Theme.Scale(Theme.Spacing)).Enter())
         {
-            var preview = open.Preview;
-            using (gui.Node(-1, -1, "ui/canvas/area").Expand().Enter())
+            using (gui.Node(-1, -1, "ui/canvas/row").Expand().Direction(Axis.Horizontal).Gap(UiBuilderStyle.Gap).Enter())
             {
-                if (gui.Pass == Pass.Pass2Render)
-                {
-                    canvasArea = gui.CurrentNode.Rect;
-                    consumed = false;
-                }
-
-                var inset = Inset(open);
-                var size = new Vector2(Math.Max(0, canvasArea.W - inset), Math.Max(0, canvasArea.H - inset));
-                viewport = new Rect(canvasArea.X + inset, canvasArea.Y + inset, size.X, size.Y);
-                if (preview.Image is { Width: > 0, Height: > 0 } image)
-                {
-                    if (gui.Pass == Pass.Pass2Render)
-                    {
-                        GuideDrag(gui, open, image);
-                        Resize(gui, open, image);
-                    }
-
-                    using (gui.Node(size.X, size.Y, "ui/canvas/viewport").Absolute(inset, inset).Enter())
-                    {
-                        // The clip keeps the surface inside the viewport, clear of the rulers.
-                        gui.ClipContent();
-                        if (gui.Pass == Pass.Pass2Render)
-                        {
-                            Navigate(gui, open, image);
-                        }
-
-                        Surface(gui, open, image);
-                    }
-
-                    if (inset > 0)
-                    {
-                        Rulers(gui, open, image, inset);
-                    }
-                }
+                Area(gui, open);
+                SliceEditor(gui, open);
             }
 
             if (DataOpen)
             {
                 DataEditor(gui, open);
+            }
+        }
+    }
+
+    void Area(Gui gui, UiWorkspaceDocument open)
+    {
+        var preview = open.Preview;
+        using (gui.Node(-1, -1, "ui/canvas/area").Expand().Enter())
+        {
+            if (gui.Pass == Pass.Pass2Render)
+            {
+                canvasArea = gui.CurrentNode.Rect;
+                consumed = false;
+            }
+
+            var inset = Inset(open);
+            var size = new Vector2(Math.Max(0, canvasArea.W - inset), Math.Max(0, canvasArea.H - inset));
+            viewport = new Rect(canvasArea.X + inset, canvasArea.Y + inset, size.X, size.Y);
+            if (preview.Image is { Width: > 0, Height: > 0 } image)
+            {
+                if (gui.Pass == Pass.Pass2Render)
+                {
+                    PressWhileEditing(gui, open);
+                    GuideDrag(gui, open, image);
+                    Resize(gui, open, image);
+                    Move(gui, open, image);
+                }
+
+                using (gui.Node(size.X, size.Y, "ui/canvas/viewport").Absolute(inset, inset).Enter())
+                {
+                    // The clip keeps the surface inside the viewport, clear of the rulers.
+                    gui.ClipContent();
+                    if (gui.Pass == Pass.Pass2Render)
+                    {
+                        Navigate(gui, open, image);
+                    }
+
+                    Surface(gui, open, image);
+                }
+
+                if (inset > 0)
+                {
+                    Rulers(gui, open, image, inset);
+                }
             }
         }
     }
@@ -142,35 +161,53 @@ public sealed partial class UiCanvasPanel(AssetWorkspace workspace, string docum
         var local = Placed(open, image);
         var width = Math.Max(local.W, 1);
         var height = Math.Max(local.H, 1);
+        var units = open.Preview.LayoutWidth;
         using (gui.Node(width, height, "ui/canvas/surface").Absolute(local.X, local.Y).Enter())
         {
             var interactable = gui.GetInteractable();
             if (gui.Pass == Pass.Pass2Render)
             {
-                var pointer = UiCanvasGeometry.ToPreview(gui.CurrentNode.Rect, image.Width, gui.Input.MousePosition);
+                var pointer = UiCanvasGeometry.ToPreview(gui.CurrentNode.Rect, units, gui.Input.MousePosition);
                 hovered = interactable.OnHover() && pointer is { } point
-                    ? open.Preview.HitTest(point.X, point.Y)
+                    ? open.Preview.Pick(point.X, point.Y)
                     : null;
-                if (interactable.OnClick() && !consumed)
+                if (interactable.OnClick(out var clicks) && !consumed)
                 {
-                    Pick(open, hovered, CtrlHeld(gui.Input));
+                    Press(open, clicks, CtrlHeld(gui.Input), gui.Input.MousePosition);
                 }
             }
 
             gui.Image(image, width, height);
-            PaletteDrop(gui, open, image.Width);
+            PaletteDrop(gui, open);
 
             // A later child draws over the image; primitives of the surface itself would sit beneath it.
             using (gui.Node(width, height, "ui/canvas/overlay").Absolute(0, 0).Enter())
             {
                 if (gui.Pass == Pass.Pass2Render)
                 {
-                    DrawOutlines(gui, open, gui.CurrentNode.Rect, image.Width);
-                    DrawGuides(gui, open, gui.CurrentNode.Rect, image.Width);
+                    gui.DrawRectBorder(gui.CurrentNode.Rect, Theme.Border, Theme.BorderWidth);
+                    DrawOutlines(gui, open, gui.CurrentNode.Rect, units);
+                    DrawGuides(gui, open, gui.CurrentNode.Rect, units);
+                    DrawMove(gui, open, gui.CurrentNode.Rect);
                 }
 
-                ResizeHandles(gui, open, new Rect(0, 0, width, height), image.Width);
+                var surface = new Rect(0, 0, width, height);
+                ResizeHandles(gui, open, surface, units);
+                SelectionTag(gui, open, surface);
+                TextEditor(gui, open, surface);
             }
+        }
+    }
+
+    void Press(UiWorkspaceDocument open, int clicks, bool additive, Vector2 pointer)
+    {
+        // The count covers presses anywhere on the surface, so two quick ones on different elements are no
+        // double-click.
+        var again = clicks > 1 && hovered == pressedElement && (pointer - pressedAt).Length() <= DragThreshold;
+        (pressedElement, pressedAt) = (again ? null : hovered, pointer);
+        if (!again || hovered is not { } pressed || !OpenOnDoubleClick(open, pressed))
+        {
+            PressElement(open, hovered, additive, pointer);
         }
     }
 
@@ -220,7 +257,7 @@ public sealed partial class UiCanvasPanel(AssetWorkspace workspace, string docum
             foreach (var rect in open.Preview.RectsOf(id))
             {
                 var screen = UiCanvasGeometry.ToScreen(placed, imageWidth, rect);
-                gui.DrawRectBorder(screen, Theme.Accent, Theme.FocusRingWidth);
+                gui.DrawRectBorder(screen, Theme.Info, Theme.FocusRingWidth);
             }
         }
     }

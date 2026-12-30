@@ -1,7 +1,8 @@
 namespace Turian.Engine.UI;
 
 /// <summary>
-/// A slider over <c>min</c> to <c>max</c> with an optional <c>step</c> and a <c>value</c> a two-way binding writes back,
+/// A slider over <c>min</c> to <c>max</c> with an optional <c>step</c> and a <c>value</c> a two-way binding writes
+/// back,
 /// raising <c>value-changed</c>. The element's rule styles the box (<c>:vertical</c>, <c>:dragging</c>,
 /// <c>:disabled</c>) and its drawn parts <c>track</c>, <c>fill</c> and <c>thumb</c> (<c>:focus</c> while focused), each
 /// sized by its own rule.
@@ -11,6 +12,8 @@ namespace Turian.Engine.UI;
 [UiEvent("value-changed")]
 public sealed class SliderWidget : UiWidget
 {
+    const float plainTrack = 4f;
+
     /// <summary>The lowest value.</summary>
     public float Min { get; set; }
 
@@ -46,6 +49,8 @@ public sealed class SliderWidget : UiWidget
 
         var node = ui.Node(modifiers: Modifiers(vertical, slider.Dragging), disabled: !enabled);
 
+        UiInputParts.BarFallback(ui, node, vertical);
+
         var next = current;
         using (node.Enter())
         {
@@ -59,7 +64,7 @@ public sealed class SliderWidget : UiWidget
                     next = slider.Update(gui, area, current, min, max, step, vertical);
                 }
 
-                DrawParts(gui, area, ProgressBehavior.Fraction(next, min, max) ?? 0f, vertical);
+                DrawParts(ui, area, ProgressBehavior.Fraction(next, min, max) ?? 0f, vertical);
             }
 
             ui.RegisterNavigation(claimsArrowKeys: true);
@@ -106,26 +111,39 @@ public sealed class SliderWidget : UiWidget
 
     /// <summary>
     /// The track across the area, the fill up to the value and the thumb centred on it. A part's thickness and the
-    /// thumb's size come from its rule's <c>width</c> and <c>height</c>, defaulting to the area's thickness.
+    /// thumb's size come from its rule's <c>width</c> and <c>height</c>, defaulting to the area's thickness. While no
+    /// rule styles any part, all three are drawn in the text color.
     /// </summary>
-    static void DrawParts(Gui gui, Rect area, float fraction, bool vertical)
+    static void DrawParts(UiWidgetContext ui, Rect area, float fraction, bool vertical)
     {
+        var gui = ui.Gui;
         var thickness = vertical ? area.W : area.H;
         var trackStyle = gui.ResolvePart("track", StyleState.None, null);
-        var track = Band(area, UiModifiers.PartLength(trackStyle, vertical ? "width" : "height", thickness), vertical);
-        gui.DrawStyledBox(trackStyle, track);
+        var fillStyle = gui.ResolvePart("fill", StyleState.None, null);
+        var thumbStyle = gui.ResolvePart("thumb", gui.HasFocus() ? StyleState.Focus : StyleState.None, null);
+        var plain = !UiInputParts.HasBox(trackStyle) && !UiInputParts.HasBox(fillStyle) && !UiInputParts.HasBox(thumbStyle);
+        var track = Band(area, UiModifiers.PartLength(trackStyle, vertical ? "width" : "height",
+            plain ? Math.Min(thickness, plainTrack) : thickness), vertical);
 
         var filled = vertical
             ? new Rect(track.X, track.Y + (track.H * (1f - fraction)), track.W, track.H * fraction)
             : new Rect(track.X, track.Y, track.W * fraction, track.H);
-        gui.DrawStyledBox(gui.ResolvePart("fill", StyleState.None, null), filled);
-
-        var thumbStyle = gui.ResolvePart("thumb", gui.HasFocus() ? StyleState.Focus : StyleState.None, null);
         var thumbW = UiModifiers.PartLength(thumbStyle, "width", thickness);
         var thumbH = UiModifiers.PartLength(thumbStyle, "height", thickness);
         var center = vertical
             ? new Vector2(area.X + (area.W / 2f), filled.Y)
             : new Vector2(filled.X + filled.W, area.Y + (area.H / 2f));
+        if (plain)
+        {
+            var ink = UiInputParts.Ink(ui, thumbStyle);
+            gui.DrawRect(track, UiInputParts.Faint(ink), plainTrack / 2f);
+            gui.DrawRect(filled, ink, plainTrack / 2f);
+            gui.DrawCircle(center, Math.Min(thumbW, thumbH) / 2f, ink);
+            return;
+        }
+
+        gui.DrawStyledBox(trackStyle, track);
+        gui.DrawStyledBox(fillStyle, filled);
         gui.DrawStyledBox(thumbStyle, new Rect(center.X - (thumbW / 2f), center.Y - (thumbH / 2f), thumbW, thumbH));
     }
 

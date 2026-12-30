@@ -3,7 +3,7 @@ using System.Linq;
 namespace Turian.Editor.UI;
 
 /// <summary>An element of an open UI document as the studio selects it, for the Inspector to describe and edit.</summary>
-public sealed class UiElementSubject : IInspectorSubject
+public sealed partial class UiElementSubject : IInspectorSubject
 {
     string shape;
 
@@ -28,7 +28,7 @@ public sealed class UiElementSubject : IInspectorSubject
     public string Key => $"{Document.Id}/{Id.Value}";
 
     /// <inheritdoc />
-    public bool IsAlive => !Document.IsDisposed && Document.Session.Tree.Find(Id) is not null;
+    public bool IsAlive => !Document.IsDisposed && (Session.Tree.Find(Id) is not null || Inherited is not null);
 
     /// <inheritdoc />
     public IDocumentHistory? History => Document.Session.History;
@@ -70,13 +70,12 @@ public sealed class UiElementSubject : IInspectorSubject
 
     string Shape()
     {
-        var session = Document.Session;
-        if (session.Tree.Find(Id) is not { } element)
+        if (!IsAlive)
         {
             return string.Empty;
         }
 
-        var rows = UiInspectorModel.Rows(session.Tree, element).Select(static row => $"{row.Kind}:{row.Field.Name}");
-        return $"{UiHierarchyModel.Label(element)}|{session.IsReadOnly}|{string.Join(' ', rows)}";
+        var rows = Rows().Select(static row => $"{row.Kind}:{row.Field.Name}");
+        return $"{Label}|{IsReadOnly}|{string.Join(' ', rows)}|{UiInspectorModel.StyleShape(this)}";
     }
 }

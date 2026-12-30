@@ -36,6 +36,82 @@ public sealed partial class UiSourceTree
         return CreateEdit($"Set {property}", [patch]);
     }
 
+    /// <summary>The value of the last declaration of a property in an element's inline style, or null when it has none.</summary>
+    /// <param name="element">The element.</param>
+    /// <param name="property">The style property.</param>
+    public static string? StyleValue(UiSourceElement element, string property)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return StyleValue(element.Attribute("style")?.Value ?? string.Empty, property);
+    }
+
+    /// <summary>The value of the last declaration of a property in inline style text, or null when it has none.</summary>
+    /// <param name="style">The style text.</param>
+    /// <param name="property">The style property.</param>
+    public static string? StyleValue(string style, string property)
+    {
+        ArgumentNullException.ThrowIfNull(style);
+        string? value = null;
+        foreach (var (from, to) in Segments(style))
+        {
+            var colon = style.IndexOf(':', from, to - from);
+            if (colon >= 0 && style[from..colon].Trim() == property)
+            {
+                value = style[(colon + 1)..to].Trim();
+            }
+        }
+
+        return value;
+    }
+
+    /// <summary>
+    /// Removes every declaration of a property from an element's inline style, and the attribute with the last of them;
+    /// null when there is none.
+    /// </summary>
+    /// <param name="id">The element.</param>
+    /// <param name="property">The style property.</param>
+    public UiEdit? RemoveStyleDeclaration(UiNodeId id, string property)
+    {
+        ArgumentNullException.ThrowIfNull(property);
+        var element = RequireTag(id);
+        if (element.Attribute("style") is not { Quote: not '\0' } attribute || StyleValue(element, property) is null)
+        {
+            return null;
+        }
+
+        var updated = WithoutDeclaration(attribute.RawValue, property);
+        return updated.Length == 0
+            ? RemoveAttribute(id, "style")
+            : CreateEdit($"Remove {property}",
+                [new UiTextPatch(attribute.ValueSpan.Start, attribute.ValueSpan.Length, updated)]);
+    }
+
+    /// <summary>Inline style text with one declaration set, or removed for a null value.</summary>
+    /// <param name="style">The style text.</param>
+    /// <param name="property">The style property.</param>
+    /// <param name="value">The value, or null to remove the declaration.</param>
+    public static string WithStyle(string style, string property, string? value)
+    {
+        ArgumentNullException.ThrowIfNull(style);
+        return value is null ? WithoutDeclaration(style, property) : WithDeclaration(style, property, value);
+    }
+
+    // The style text without the declarations of a property; empty when nothing else is left.
+    static string WithoutDeclaration(string raw, string property)
+    {
+        var kept = Segments(raw).Select(segment => raw[segment.Start..segment.End])
+            .Where(text => text.IndexOf(':', StringComparison.Ordinal) is var colon
+                && (colon < 0 || text[..colon].Trim() != property)).ToList();
+        if (kept.All(string.IsNullOrWhiteSpace))
+        {
+            return string.Empty;
+        }
+
+        // Removing the first declaration leaves the space that separated it from the next one.
+        var updated = string.Join(';', kept);
+        return raw.StartsWith(' ') ? updated : updated.TrimStart(' ');
+    }
+
     // The style text with one declaration set. Only the text of the chosen declaration or the end of the text changes.
     static string WithDeclaration(string raw, string property, string value)
     {

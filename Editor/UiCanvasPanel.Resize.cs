@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Numerics;
 
 namespace Turian.Editor.UI;
@@ -11,7 +12,8 @@ public sealed partial class UiCanvasPanel
     // A resize from the press: the element, the handle, its rectangle and pointer then, and the undo key of the drag.
     sealed record ResizeDrag(UiNodeId Id, bool Width, bool Height, Rect Start, Vector2 Pointer, string Key);
 
-    // A press on an enabled handle starts a resize that writes the size while the button is held, one undo step per drag.
+    // A press on an enabled handle starts a resize that writes the size while the button is held, one undo step per
+    // drag.
     // A press on any handle is taken by it, so the canvas does not pick through it.
     void Resize(Gui gui, UiWorkspaceDocument open, SKImage image)
     {
@@ -45,7 +47,7 @@ public sealed partial class UiCanvasPanel
             return;
         }
 
-        var rect = UiCanvasGeometry.ToScreen(placed, image.Width, selected.Rect);
+        var rect = UiCanvasGeometry.ToScreen(placed, open.Preview.LayoutWidth, selected.Rect);
         if (UiResizeHandles.HitTest(rect, pointer) is not { } handle)
         {
             return;
@@ -75,7 +77,7 @@ public sealed partial class UiCanvasPanel
     // The size the pointer asks for, in whole preview pixels, with the dragged edge snapped unless Alt is held.
     void Drag(UiWorkspaceDocument open, SKImage image, Rect placed, ResizeDrag drag, Vector2 pointer, IInputHandler input)
     {
-        var scale = image.Width / placed.W;
+        var scale = open.Preview.LayoutWidth / placed.W;
         var delta = (pointer - drag.Pointer) * scale;
         var snap = !(input.IsKeyDown(KeyboardKey.LeftAlt) || input.IsKeyDown(KeyboardKey.RightAlt));
         var threshold = SnapDistance * scale;
@@ -98,18 +100,18 @@ public sealed partial class UiCanvasPanel
 
         var id = drag.Id;
         var key = drag.Key;
-        open.Defer(() =>
+        List<(string, string?)> size = [];
+        if (width is { } w)
         {
-            if (width is { } w)
-            {
-                open.Session.SetStyleDeclaration(id, "width", $"{w:0}px", key);
-            }
+            size.Add(("width", $"{w:0}px"));
+        }
 
-            if (height is { } h)
-            {
-                open.Session.SetStyleDeclaration(id, "height", $"{h:0}px", key);
-            }
-        });
+        if (height is { } h)
+        {
+            size.Add(("height", $"{h:0}px"));
+        }
+
+        open.Defer(() => open.SetStyles(id, size, key));
     }
 
     // The edges an element's right or bottom edge may snap to: the guides of the axis and the other elements' edges.
@@ -124,13 +126,8 @@ public sealed partial class UiCanvasPanel
             }
         }
 
-        foreach (var element in open.Session.Tree.Elements)
+        foreach (var element in open.Outline.Nodes.Where(element => !element.IsInside([self])))
         {
-            if (element.Id == self)
-            {
-                continue;
-            }
-
             foreach (var rect in open.Preview.RectsOf(element.Id))
             {
                 edges.Add(axis == UiGuideAxis.Vertical ? rect.X + rect.W : rect.Y + rect.H);

@@ -11,7 +11,9 @@ public sealed partial class UiRenderer
     internal List<LayoutNode> PaintedNodes { get; } = [];
     internal bool TrackPointerBounds { get; set; }
 
-    /// <summary>The widget decides when it knows; otherwise a visible background or border makes the element painted.</summary>
+    /// <summary>
+    /// The widget decides when it knows; otherwise a visible background or border makes the element painted.
+    /// </summary>
     bool IsPainted(Gui gui, UiElement el, UiWidget? widget)
     {
         if (widget?.Paints is { } decided)
@@ -21,6 +23,11 @@ public sealed partial class UiRenderer
 
         if (UiValue.TryColor(BackgroundValue(el) ?? Style(gui, el, "background-color"), out var background)
             && background.A > 0)
+        {
+            return true;
+        }
+
+        if (UiValue.Url(Style(gui, el, "background-image")) is not null)
         {
             return true;
         }

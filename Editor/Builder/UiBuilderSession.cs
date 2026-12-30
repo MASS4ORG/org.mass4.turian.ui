@@ -185,7 +185,7 @@ public sealed partial class UiBuilderSession
 
     void SetSelection(List<UiNodeId> ids)
     {
-        var next = ids.Where(id => tree.Find(id) is not null).Distinct().ToList();
+        var next = ids.Where(CanSelect).Distinct().ToList();
         if (next.SequenceEqual(selection)) { return; }
         selection = next;
         lastKey = null;
@@ -216,7 +216,7 @@ public sealed partial class UiBuilderSession
     void Restore(Snapshot target)
     {
         tree = target.Tree;
-        selection = [.. target.Selection.Where(id => tree.Find(id) is not null)];
+        selection = [.. target.Selection.Where(CanSelect)];
         lastKey = null;
         lastStepId = null;
         Touch();

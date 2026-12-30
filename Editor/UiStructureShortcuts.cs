@@ -32,6 +32,12 @@ static class UiStructureShortcuts
     /// <summary>Moves the keyboard to the hierarchy search field.</summary>
     public const string SearchId = "gaya.turian.ui.search";
 
+    /// <summary>Moves the selected element into a template.</summary>
+    public const string ExtractId = "gaya.turian.ui.extractTemplate";
+
+    /// <summary>Opens the template of the selected instance.</summary>
+    public const string OpenTemplateId = "gaya.turian.ui.openTemplate";
+
     static readonly IReadOnlyList<StructureCommand> Commands =
     [
         new(CutId, "Cut", new KeyStroke(KeyboardKey.X, KeyModifiers.Ctrl),
@@ -50,6 +56,10 @@ static class UiStructureShortcuts
             static p => p.BeginRename(), static p => p.CanRename),
         new(SearchId, "Search", new KeyStroke(KeyboardKey.F, KeyModifiers.Ctrl),
             static p => p.FocusSearch(), static _ => true),
+        new(ExtractId, "Extract to Template", new KeyStroke(KeyboardKey.T, KeyModifiers.Ctrl | KeyModifiers.Shift),
+            static p => p.ExtractSelection(), static p => p.CanExtract),
+        new(OpenTemplateId, "Open Template", new KeyStroke(KeyboardKey.Enter, KeyModifiers.Ctrl),
+            static p => p.OpenSelectedTemplate(), static p => p.CanOpenTemplate),
     ];
 
     /// <summary>Registers the commands and binds them in the Hierarchy and Canvas panels.</summary>

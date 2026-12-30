@@ -8,6 +8,8 @@ namespace Turian.Editor.UI;
 /// </summary>
 public sealed record UiEditorHost
 {
+    UiTemplateCatalog? templates;
+
     /// <summary>The open tabs, which say which document is active.</summary>
     public AssetWorkspace? Workspace { get; init; }
 
@@ -19,6 +21,9 @@ public sealed record UiEditorHost
 
     /// <summary>Reports files changed on disk, so open documents look at theirs without waiting.</summary>
     public AssetImporter? Importer { get; init; }
+
+    /// <summary>The templates documents can take from each other.</summary>
+    public UiTemplateCatalog Templates => templates ??= new UiTemplateCatalog(Database);
 
     /// <summary>The project's one store of document views; it gives none while views cannot be remembered.</summary>
     public Func<UiWorkspaceStore?> Store { get; init; } = static () => null;

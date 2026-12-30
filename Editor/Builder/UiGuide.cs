@@ -40,4 +40,33 @@ public static class UiGuideSnap
 
         return best;
     }
+
+    /// <summary>Snaps the start, center or end of a moving span, whichever is nearest to a position.</summary>
+    /// <param name="start">Where the span started before the move.</param>
+    /// <param name="length">Its length.</param>
+    /// <param name="delta">How far it has moved.</param>
+    /// <param name="lines">The positions to snap to.</param>
+    /// <param name="threshold">How far a position may be from the span's points and still capture them.</param>
+    /// <returns>The adjusted move and the position it snapped to, or null when none was near.</returns>
+    public static (float Delta, float? Line) SnapSpan(float start, float length, float delta, IReadOnlyList<float> lines,
+        float threshold)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        var best = (Delta: delta, Line: (float?)null);
+        var bestDistance = threshold;
+        foreach (var line in lines)
+        {
+            foreach (var point in (ReadOnlySpan<float>)[start, start + (length / 2f), start + length])
+            {
+                var offset = line - (point + delta);
+                if (Math.Abs(offset) < bestDistance)
+                {
+                    best = (delta + offset, line);
+                    bestDistance = Math.Abs(offset);
+                }
+            }
+        }
+
+        return best;
+    }
 }

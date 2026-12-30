@@ -120,8 +120,7 @@ public sealed class UiViewportPreviewTests : IClassFixture<VulkanFixture>, IDisp
         (UiController?)cached!.GetType().GetProperty("Controller")!.GetValue(cached);
 
     static string TextOf(UiRenderer renderer) =>
-        string.Join('|', ((UiDocument)typeof(UiRenderer)
-            .GetField("document", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(renderer)!)
+        string.Join('|', renderer.Composition.Document
             .Elements().Select(static e => e.Text).OfType<string>());
 
     static int Count(UiRenderer renderer, string field) =>
@@ -331,6 +330,25 @@ public sealed class UiViewportPreviewTests : IClassFixture<VulkanFixture>, IDisp
         Assert.Equal(first, document);
     }
 
+    /// <summary>Picking reads each panel's painted bounds at that panel's own scale.</summary>
+    [Fact]
+    public void PickingFollowsEachPanelsScale()
+    {
+        Assert.SkipUnless(fixture.Available, fixture.SkipReason);
+        var (root, first, second) = TwoLayers(0, 1);
+        var scaled = root.Children[1].Components.OfType<UiDocumentComponent>().Single();
+        scaled.ScaleMode = UiScaleMode.ScaleWithScreenSize;
+        scaled.ReferenceResolution = new Int2(100, 100);
+        using var manager = new UiManager(fixture.Vulkan);
+
+        Assert.NotNull(manager.RenderOverlay(root, 200, 200, 0.016f));
+
+        Assert.True(manager.TryHitTest(new Vector2(50, 50), new Vector2(200, 200), out var document, out _, out _));
+        Assert.Equal(second, document);
+        Assert.True(manager.TryHitTest(new Vector2(70, 70), new Vector2(200, 200), out document, out _, out _));
+        Assert.Equal(first, document);
+    }
+
     /// <summary>Only the top authored button receives a press on the first frame; bare areas pass it through.</summary>
     [Theory]
     [InlineData(10, 0, 1)]
@@ -357,7 +375,7 @@ public sealed class UiViewportPreviewTests : IClassFixture<VulkanFixture>, IDisp
         root.Awake(null);
         var input = Substitute.For<IInputSource>();
         input.MousePosition.Returns(new Vector2(x, 10));
-        input.WasMouseButtonPressed(Arg.Any<Silk.NET.Input.MouseButton>()).Returns(true);
+        input.WasMouseButtonPressed(Arg.Any<SilkMouseButton>()).Returns(true);
         using var manager = new UiManager(fixture.Vulkan, input) { IsPlaying = true };
         var lowerClicks = 0;
         var upperClicks = 0;
@@ -500,7 +518,7 @@ public sealed class UiViewportPreviewTests : IClassFixture<VulkanFixture>, IDisp
         var lineKey = (line.Line, line.Column);
         var rowsHeight = Enumerable.Range(0, 128).Count(y =>
             manager.TryHitTest(new Vector2(3, y), new Vector2(128, 128), out _, out var key, out _) && key == lineKey);
-        Assert.InRange(rowsHeight, 42, 45);
+        Assert.InRange(rowsHeight, 59, 61);
 
         // The instance's host is drawn after the template element it expands, so it is the one under the pointer.
         var instance = parsed.Find("first")!;

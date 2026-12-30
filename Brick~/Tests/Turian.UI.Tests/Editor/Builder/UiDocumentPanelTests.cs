@@ -129,10 +129,9 @@ public sealed class UiDocumentPanelTests : IDisposable
         var untouched = (one.Views.View.Width, one.Views.View.Height);
 
         driver.Draw(left);
-        driver.Click(right, "turian.ui.canvas/settings");
-        driver.Click(right, "ui/size");
+        driver.Click(right, "ui/canvas/size/rotate");
 
-        Assert.Equal((800, 600), (two.Views.View.Width, two.Views.View.Height));
+        Assert.Equal((720, 1280), (two.Views.View.Width, two.Views.View.Height));
         Assert.Equal(untouched, (one.Views.View.Width, one.Views.View.Height));
         Assert.False(one.Session.IsDirty);
         Assert.False(two.Session.IsDirty);
@@ -142,7 +141,10 @@ public sealed class UiDocumentPanelTests : IDisposable
     [Fact]
     public void PaletteListScrollsAndItsLowerEntriesTakeClicks()
     {
-        var (_, document, _) = project.Open("a.ui", UiDocumentProject.Source);
+        var templates = string.Concat(Enumerable.Range(0, 80).Select(static i =>
+            $"<Template name=\"T{i}\"><Label text=\"{i}\" /></Template>"));
+        var (_, document, _) = project.Open("a.ui",
+            UiDocumentProject.Source.Replace("<UI>", "<UI>" + templates, StringComparison.Ordinal));
         var panel = new UiPalettePanel(Workspace, document.Id);
         driver.Draw(panel);
         driver.Draw(panel);
@@ -207,7 +209,7 @@ public sealed class UiDocumentPanelTests : IDisposable
 
     /// <summary>Canvas settings change only view state and the document actions remain in Studio chrome.</summary>
     [Fact]
-    public void CanvasSettingsLeaveDocumentActionsInStudio()
+    public void TheToolbarLeavesDocumentActionsInStudio()
     {
         var (tab, document, _) = project.Open("a.ui", Document);
         var panel = new UiCanvasPanel(Workspace, document.Id);
@@ -215,13 +217,9 @@ public sealed class UiDocumentPanelTests : IDisposable
         Assert.False(driver.Shows("ui/save"));
         Assert.False(driver.Shows("ui/undo"));
         Assert.False(driver.Shows("ui/redo"));
-        Assert.False(driver.Shows("ui/size"));
 
-        driver.Click(panel, "turian.ui.canvas/settings");
-        driver.Click(panel, "ui/size");
-        driver.Click(panel, "ui/zoom");
-        Assert.Equal((800, 600), (document.Views.View.Width, document.Views.View.Height));
-        Assert.Equal(0.5f, document.Views.View.Zoom, 0.001f);
+        driver.Click(panel, "ui/canvas/size/rotate");
+        Assert.Equal((720, 1280), (document.Views.View.Width, document.Views.View.Height));
         Assert.False(tab.IsDirty);
     }
 
@@ -232,8 +230,7 @@ public sealed class UiDocumentPanelTests : IDisposable
         var (_, document, _) = project.Open("a.ui", Document.Replace("Hello", "{Title}", StringComparison.Ordinal));
         var panel = new UiCanvasPanel(Workspace, document.Id);
 
-        driver.Click(panel, "turian.ui.canvas/settings");
-        driver.Click(panel, "ui/data");
+        driver.Click(panel, "ui/canvas/data");
         Assert.True(panel.DataOpen);
         driver.Click(panel, "ui/data/seed");
         Assert.Contains("Title", document.Preview.DataJson, StringComparison.Ordinal);

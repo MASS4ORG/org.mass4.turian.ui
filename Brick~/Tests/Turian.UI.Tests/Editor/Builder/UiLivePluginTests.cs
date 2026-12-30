@@ -63,9 +63,11 @@ public sealed class UiLivePluginTests : IDisposable
             .AddSingleton(Substitute.For<IEditorSettings>())
             .AddSingleton(provider => new AssetWorkspace(assets, settings, null, provider))
             .BuildServiceProvider();
+        var highlighter = SyntaxHighlighting.ForLanguage("pss");
 
         var lifetime = new UiLivePlugin().Activate(Context(services));
 
+        Assert.IsType<UiPssSyntax>(SyntaxHighlighting.ForLanguage("pss"));
         Assert.Equal(["dock turian.ui", "panel turian.ui.hierarchy", "panel turian.ui.palette", "panel turian.ui.canvas",
             "workspace turian.ui"], trace);
         Assert.All(panels.Values, static panel => Assert.Equal(["turian.ui"], panel.DocumentKinds));
@@ -81,6 +83,7 @@ public sealed class UiLivePluginTests : IDisposable
         lifetime.Dispose();
         lifetime.Dispose();
 
+        Assert.Same(highlighter, SyntaxHighlighting.ForLanguage("pss"));
         Assert.Equal(["no workspace turian.ui", "no panel turian.ui.canvas", "no panel turian.ui.palette",
             "no panel turian.ui.hierarchy", "no dock turian.ui"], trace);
         Assert.Empty(registry.Kinds);
@@ -240,9 +243,9 @@ public sealed class UiLivePluginTests : IDisposable
         using var importer = new AssetImporter(NullLogger.Instance, new AssetDatabase(), projectSettings);
 
         var path = new UiAssetCreation().Kinds[0].Creator!(assets)!;
-        importer.GenerateMetaFiles(assets);
+        importer.GenerateMetaFiles(assets, cancellationToken: TestContext.Current.CancellationToken);
         var guid = Asset.Load(path + ".meta")!.Id;
-        importer.GenerateMetaFiles(assets);
+        importer.GenerateMetaFiles(assets, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.NotEqual(Guid.Empty, guid);
         Assert.Equal(guid, Asset.Load(path + ".meta")!.Id);

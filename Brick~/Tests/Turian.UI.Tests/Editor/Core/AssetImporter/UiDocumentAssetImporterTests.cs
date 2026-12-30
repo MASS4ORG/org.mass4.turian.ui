@@ -115,6 +115,63 @@ public sealed class UiDocumentAssetImporterTests
             [.. context.Ensured.Order()]);
     }
 
+    /// <summary>Documents named by instances, template bodies and a variant's base are recorded.</summary>
+    [Fact]
+    public void CreateChildAssets_RecordsReferencedDocuments()
+    {
+        using var dir = new TempDir();
+        dir.Write("base.ui", "<UI/>");
+        dir.Write("cards.ui", "<UI/>");
+        dir.Write("icons.ui", "<UI/>");
+        var source = dir.Write("menu.ui",
+            """
+            <UI>
+              <Template name="Row"><Instance src="icons.ui" template="Icon"/></Template>
+              <Instance src="cards.ui" template="Card"/>
+            </UI>
+            """);
+        var variant = dir.Write("variant.ui", """<UI base="base.ui"/>""");
+
+        var context = new RecordingContext();
+        _ = importer.CreateChildAssets(Guid.NewGuid(), source, context).ToList();
+        _ = importer.CreateChildAssets(Guid.NewGuid(), variant, context).ToList();
+
+        Assert.Equal(
+            [Path.Combine(dir.Path, "base.ui"), Path.Combine(dir.Path, "cards.ui"), Path.Combine(dir.Path, "icons.ui")],
+            [.. context.Ensured.Order()]);
+    }
+
+    /// <summary>References in slot content, instance changes, variant inserts and parameters are recorded.</summary>
+    [Fact]
+    public void CreateChildAssets_RecordsReferencesInContentAndChanges()
+    {
+        using var dir = new TempDir();
+        foreach (var name in new[] { "slot.png", "inserted.png", "passed.png", "default.png", "added.png", "back.png", "over.png" })
+        {
+            dir.Write(name, "x");
+        }
+
+        var source = dir.Write("menu.ui",
+            """
+            <UI>
+              <Template name="Row" picture="default.png"><VisualElement/></Template>
+              <Instance template="Row" picture="passed.png">
+                <Insert into="x"><Image src="inserted.png"/></Insert>
+                <Image src="slot.png" style='background-image: url("back.png")'/>
+              </Instance>
+            </UI>
+            """);
+        var variant = dir.Write("variant.ui",
+            """<UI base="menu.ui"><Insert into="x"><Image src="added.png"/></Insert><Override target="x" style="background-image: over.png"/></UI>""");
+
+        var context = new RecordingContext();
+        _ = importer.CreateChildAssets(Guid.NewGuid(), source, context).ToList();
+        _ = importer.CreateChildAssets(Guid.NewGuid(), variant, context).ToList();
+
+        Assert.Equal(["added.png", "back.png", "default.png", "inserted.png", "menu.ui", "over.png", "passed.png", "slot.png"],
+            context.Ensured.Select(static p => Path.GetFileName(p)).Distinct().Order());
+    }
+
     sealed class RecordingContext : IAssetImportContext
     {
         public List<string> Ensured { get; } = [];
